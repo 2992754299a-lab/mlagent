@@ -1,0 +1,33 @@
+# Unity缓存和临时文件
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Bb]uild/
+/[Bb]uilds/
+
+# 编辑器自动生成文件
+.vs/
+*.csproj
+*.sln
+*.slnx
+
+# Python缓存与虚拟环境
+__pycache__/
+*.py[cod]
+.venv/
+
+# 恢复备份和旧训练输出
+/Recovery/
+/Training/results/
+
+# ML-Agents自动生成的性能统计
+/Assets/ML-Agents/Timers/
+/Assets/ML-Agents/Timers.meta
+
+# 忽略实验中间输出，保留外层的模型和配置
+/Assets/Training/Models/*/JuggleBrain/
+/Assets/Training/Models/*/JuggleBrain.meta
+/Assets/Training/Models/*/run_logs/
+/Assets/Training/Models/*/run_logs.meta
