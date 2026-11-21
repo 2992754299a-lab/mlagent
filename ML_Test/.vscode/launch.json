@@ -1,0 +1,24 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Attach to Unity",
+            "type": "vstuc",
+            "request": "attach"
+        },
+        {
+            "name": "Python: Train Juggle (PPO)",
+            "type": "debugpy",
+            "request": "launch",
+            "python": "F:/anaconda3/envs/mlagents/python.exe",
+            "program": "${workspaceFolder}/Training/train_juggle.py",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": false,
+            "env": {
+                "PYTHONUNBUFFERED": "1",
+                "PYTHONIOENCODING": "utf-8"
+            }
+        }
+     ]
+}
