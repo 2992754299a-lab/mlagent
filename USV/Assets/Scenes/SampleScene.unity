@@ -130,6 +130,7 @@ GameObject:
   - component: {fileID: 70909087}
   - component: {fileID: 70909088}
   - component: {fileID: 2100000002}
+  - component: {fileID: 2100000006}
   m_Layer: 0
   m_Name: USV_1
   m_TagString: Untagged
@@ -165,7 +166,7 @@ Rigidbody:
   m_Mass: 80
   m_LinearDamping: 0
   m_AngularDamping: 0.05
-  m_CenterOfMass: {x: 0, y: 0.15, z: -0.15}
+  m_CenterOfMass: {x: 0, y: 0.15, z: -0.08}
   m_InertiaTensor: {x: 1, y: 1, z: 1}
   m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
   m_IncludeLayers:
@@ -528,7 +529,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 20, y: 1, z: 15}
+  m_LocalScale: {x: 50, y: 1, z: 50}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 832575519}
@@ -1065,7 +1066,7 @@ MonoBehaviour:
   hullColliders:
   - {fileID: 1671275328}
   - {fileID: 428142873}
-  resolution: {x: 10, y: 8, z: 24}
+  resolution: {x: 20, y: 16, z: 32}
   waterResistance: 6
   showSamples: 1
 --- !u!33 &2100000003 stripped
@@ -1073,6 +1074,31 @@ MeshFilter:
   m_CorrespondingSourceObject: {fileID: -8018646529773994903, guid: e32eb2cc48264ff40809a1be0d4fc27d, type: 3}
   m_PrefabInstance: {fileID: 785212659}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &2100000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 70909086}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8b9403e570564c45ade8ea09a5628ca6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.VesselDynamics
+  inputSource: 0
+  throttle: 0
+  steering: 0
+  propulsion:
+    forwardThrust: 400
+    reverseThrust: 200
+    yawTorque: 80
+    responseTime: 0.25
+    requireWaterContact: 1
+  resistance:
+    linear: {x: 2, y: 2, z: 2}
+    quadratic: {x: 0, y: 0, z: 0}
+  additionalLoads: []
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

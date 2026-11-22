@@ -6,10 +6,10 @@ namespace USV.Simulation
     public enum HullGeometryMode { BoxColliders = 0, ClosedMesh = 1 }
 
     /// <summary>
-    /// Initial hydrostatic approximation: sample hull-box unions or a closed hull mesh into cells,
-    /// estimate submerged volume, and sum Archimedes forces and dissipative water resistance.
-    /// This is not mesh-accurate hydrodynamics or the complete six-DOF model from the thesis.
-    /// Overlaps between source boxes are counted once. Superstructure boxes must be excluded.
+    /// 当前阶段的静水浮力近似：将碰撞盒并集或封闭船壳采样为小体积，累加浮力和简化水阻尼。
+    /// 当前按水平静水、世界 Y 轴向上、重力向下验证；不是精确浸水网格积分或完整波浪水动力。
+    /// 【波浪接入】船壳内部采样可以保留；需同步复核水面查询时序、小体积浸水比例、
+    /// 浮力作用位置、相对水速、吃水显示和调试绘制。具体修改点见方法内的同名标记。
     /// </summary>
     [DisallowMultipleComponent, RequireComponent(typeof(Rigidbody))]
     public class HullBuoyancy : MonoBehaviour
@@ -21,14 +21,19 @@ namespace USV.Simulation
         public BoxCollider[] hullColliders = new BoxCollider[0];
         [Tooltip("船体局部 X/Y/Z 方向的体积采样分辨率。Volume sampling resolution.")]
         public Vector3Int resolution = new Vector3Int(10, 8, 24);
-        [Min(0f), Tooltip("近似线性水阻尼系数，单位 1/s。测试参数，不是实测水动力系数。")]
+        [Min(0f), Tooltip("未启用 VesselDynamics 时的兼容线性水阻。添加运动组件时继承此值；启用后使用运动组件的水阻参数。")]
         public float waterResistance = 6f;
         public bool showSamples = true;
 
+        // 当前采样近似得到的浸水体积，不是对真实浸水船壳做精确积分的结果。
         public float SubmergedVolume { get; private set; }
+        // 仅统计向上的浮力分量，不包含阻尼、推进、风或未来补充的波浪动力载荷。
         public float BuoyancyNewtons { get; private set; }
+        // 当前是静水位到船壳包围盒最低点的距离，不是精确船底或动态波面局部吃水。
         public float DraftEstimate { get; private set; }
+        // 固定船壳的总体积采样估计，与当前水面高度无关；海浪变化不需要重建它。
         public float HullVolume => localCellVolume * samples.Count * VolumeScale;
+        // 有效体积采样单元数量；接入动态海面时可据此评估批量查询开销。
         public int SampleCount => samples.Count;
 
         private readonly List<Vector3> samples = new List<Vector3>();
@@ -38,10 +43,29 @@ namespace USV.Simulation
         private float localCellVolume;
         private bool prepared;
 
+        /// <summary>本物理步的浸水采样，由浮力计算一次，供独立水阻方法共享。世界坐标，排水质量单位 kg。</summary>
+        public readonly struct WetSample
+        {
+            public readonly Vector3 Position, WaterVelocity;
+            public readonly float DisplacedMass;
+            public WetSample(Vector3 position, Vector3 waterVelocity, float displacedMass)
+            { Position = position; WaterVelocity = waterVelocity; DisplacedMass = displacedMass; }
+        }
+        private readonly List<WetSample> wetSamples = new List<WetSample>();
+        public IReadOnlyList<WetSample> WetSamples => wetSamples;
+
+        /// <summary>
+        /// 将船舶局部小体积换算为世界体积，使用变换矩阵的体积缩放倍率。
+        /// 属于几何换算，不依赖静水或波浪；船体刚性和缩放设定不变时可以继续使用。
+        /// </summary>
         private float VolumeScale => Mathf.Abs(Vector3.Dot(
             transform.TransformVector(Vector3.right), Vector3.Cross(
                 transform.TransformVector(Vector3.up), transform.TransformVector(Vector3.forward))));
 
+        /// <summary>
+        /// 编辑参数时限制采样分辨率和阻尼范围，并使旧采样缓存失效，不计算物理受力。
+        /// 【波浪接入】若采样数量改变，还要配套更新海面批量查询的点集及缓存。
+        /// </summary>
         private void OnValidate()
         {
             resolution = new Vector3Int(Mathf.Clamp(resolution.x, 2, 32),
@@ -50,9 +74,18 @@ namespace USV.Simulation
             prepared = false;
         }
 
+        /// <summary>
+        /// 组件启用后要求重新准备船壳采样。
+        /// 【波浪接入】若数据提供器需要注册查询，应在启停生命周期中配套注册和清理。
+        /// </summary>
         private void OnEnable() => prepared = false;
 
-        // Rebuild after changing the hull boxes or their transforms.
+        /// <summary>
+        /// 按当前模式重建固定船体的内部采样：碰撞盒模式对重叠体积去重，网格模式读取封闭船壳。
+        /// 船壳几何、相对子物体变换或分辨率改变后需要重建；只排水的船体参与计算。
+        /// 【波浪接入】此处不是水面测深，波浪随时间变化不应触发逐帧重建船壳采样。
+        /// </summary>
+        /// <param name="reportErrors">是否输出几何和引用配置错误。</param>
         public bool RebuildSamples(bool reportErrors = true)
         {
             prepared = false;
@@ -115,6 +148,12 @@ namespace USV.Simulation
             return prepared || Fail("没有生成有效采样点 / No hull samples generated.", reportErrors);
         }
 
+        /// <summary>
+        /// 将可读取的封闭船壳变换到船舶局部坐标，再沿 Z 方向与三角面求交，保留内部采样单元。
+        /// 这是船壳内部/外部判定，不是向海面发射射线，也不是浸水网格表面积分。
+        /// 【波浪接入】刚性船壳下可以保留本方法；水下部分由 ApplyForces 使用动态水面数据判断。
+        /// 小格子仅按中心点是否在船壳内保留，因此船壳边界仍有采样误差。
+        /// </summary>
         private bool RebuildMeshSamples(bool reportErrors)
         {
             if (hullMesh == null || hullMesh.sharedMesh == null || !hullMesh.sharedMesh.isReadable)
@@ -190,25 +229,69 @@ namespace USV.Simulation
             return prepared || Fail("船壳内未生成采样点 / No samples inside displacement mesh.", reportErrors);
         }
 
+        /// <summary>
+        /// 报告船壳采样或配置错误，并返回重建失败。
+        /// 【波浪接入】异步水面数据暂未就绪应另设状态，不应当作船壳几何错误处理。
+        /// </summary>
         private bool Fail(string message, bool reportErrors)
         {
             if (reportErrors) Debug.LogError(message, this);
             return false;
         }
 
-        private void FixedUpdate() => ApplyForces();
+        /// <summary>
+        /// 在固定物理时间步计算并施加受力。
+        /// 【波浪接入】同一步使用同一时刻的海面数据；海面渲染/异步查询与物理步的时序需统一。
+        /// </summary>
+        private void FixedUpdate()
+        {
+            // 已接入协调器时由它统一更新，避免浮力和阻力被施加两次。
+            var dynamics = GetComponent<VesselDynamics>();
+            if (dynamics == null || !dynamics.isActiveAndEnabled) ApplyForces();
+        }
 
-        // Public so a separate physics-scene validation can advance this model explicitly.
+        /// <summary>
+        /// 当前静水近似受力：按小体积浸水比例求浮力和线性阻尼，合成力/力矩交给刚体积分。
+        /// 本方法公开用于独立物理场景验证；不直接修改位姿，也不冻结六自由度。
+        /// 【当前边界】浸水比例和作用位置采用近似，尚无波浪动压力、附加质量或直接风载荷。
+        /// 【波浪接入】须一起检查下方四处标记；仅替换 GetHeight 只能得到随波面变化的近似浮力，
+        /// 不能据此认定已实现完整的船浪交互。
+        /// </summary>
         public void ApplyForces()
         {
+            var dynamics = GetComponent<VesselDynamics>();
+            if (dynamics != null && dynamics.isActiveAndEnabled)
+            {
+                dynamics.ApplyForces(Time.fixedDeltaTime, Time.fixedTime);
+                return;
+            }
+            // 兼容尚未添加运动组件的场景及已有静水测试，水阻仍调用独立方法。
+            if (body == null) body = GetComponent<Rigidbody>();
+            var state = new VesselState(body);
+            var load = CalculateBuoyancy(state, Time.fixedTime);
+            load.Add(VesselDynamics.CalculateResistance(state, wetSamples,
+                Vector3.one * Mathf.Max(0f, waterResistance), Vector3.zero));
+            body.AddForce(load.Force, ForceMode.Force);
+            body.AddTorque(load.Torque, ForceMode.Force);
+        }
+
+        /// <summary>
+        /// 浮力模块：只计算载荷和浸水样本，不直接施力；保留现有体积采样与近似浮力作用点。
+        /// 波浪接入后使用同一时刻的 Sample 数据；局部斜波面仍按水平切片近似，未实现动态压力。
+        /// </summary>
+        public VesselLoad CalculateBuoyancy(VesselState state, float simulationTime)
+        {
+            var load = new VesselLoad();
+            wetSamples.Clear();
             SubmergedVolume = 0f;
             BuoyancyNewtons = 0f;
             DraftEstimate = 0f;
-            if (waterSurface == null) return;
-            if (!prepared && !RebuildSamples()) { enabled = false; return; }
-            if (body.isKinematic) return;
+            if (!isActiveAndEnabled || waterSurface == null) return load;
+            if (!prepared && !RebuildSamples()) { enabled = false; return load; }
+            if (body.isKinematic) return load;
 
-            // First-stage assumption: gravity points down world Y, and the water is horizontal.
+            // 【当前假设】重力沿世界 -Y，水密度均匀；静水浮力沿 +Y。
+            // 后续新增的风载荷和波浪动力载荷需明确与已有浮力/阻尼的分工，避免重复计入。
             float gravity = Mathf.Max(0f, -Physics.gravity.y);
             float density = Mathf.Max(1f, waterSurface.density);
             float cellVolume = localCellVolume * VolumeScale;
@@ -216,34 +299,36 @@ namespace USV.Simulation
                 + Mathf.Abs(transform.TransformVector(new Vector3(0f, cellSize.y, 0f)).y)
                 + Mathf.Abs(transform.TransformVector(new Vector3(0f, 0f, cellSize.z)).y);
             height = Mathf.Max(height, 0.00001f);
-            Vector3 totalForce = Vector3.zero;
-            Vector3 totalTorque = Vector3.zero;
-            Vector3 centerOfMass = body.worldCenterOfMass;
 
             foreach (Vector3 localPoint in samples)
             {
                 Vector3 worldPoint = transform.TransformPoint(localPoint);
-                float depth = waterSurface.GetHeight(worldPoint) - worldPoint.y;
-                // Vertical slice approximation of each cell; exact for upright axis-aligned cells.
-                // At heel, this is a smoothed voxel approximation, not exact clipped-polyhedron volume.
+                // 【波浪接入 1/4：水面数据】当前返回统一静水位；以后应读取该位置同一物理时刻的高度。
+                // 异步海面提供器应由适配层批量查询并缓存，此循环读取就绪快照，不逐点重复提交查询。
+                float depth = waterSurface.Sample(worldPoint, simulationTime).Height - worldPoint.y;
+                // 【波浪接入 2/4：浸水几何】当前把每个小格内的水面看作水平面，用竖直厚度估计浸水比例。
+                // 对正立且轴对齐的小格，此水平切片比例准确；倾斜时为平滑近似。
+                // 局部波面有斜率/曲率时，需评估格子尺度，并考虑多点高度或局部平面裁剪。
                 float fraction = Mathf.Clamp01(0.5f + depth / height);
                 if (fraction <= 0f) continue;
                 float volume = fraction * cellVolume;
+                // 当前沿世界 Y 估计浸水部分中心；升级浸水几何时须同步更新这里，保证浮力矩与体积一致。
                 Vector3 forcePoint = worldPoint + Vector3.up * ((fraction - 1f) * height * 0.5f);
                 float displacedMass = density * volume;
                 Vector3 lift = Vector3.up * (displacedMass * gravity);
-                Vector3 relativeVelocity = body.GetPointVelocity(forcePoint) - waterSurface.GetVelocity(forcePoint);
-                Vector3 force = lift - relativeVelocity * (Mathf.Max(0f, waterResistance) * displacedMass);
-                totalForce += force;
-                totalTorque += Vector3.Cross(forcePoint - centerOfMass, force);
+                // 【波浪接入 3/4：相对水速】当前水速为零；以后接入该作用位置的水体速度并复核阻尼。
+                // 仍只是线性耗散近似，不包含完整波浪动力效应；水体速度不是波峰传播速度。
+                Vector3 waterVelocity = waterSurface.Sample(forcePoint, simulationTime).Velocity;
+                wetSamples.Add(new WetSample(forcePoint, waterVelocity, displacedMass));
+                load.AddAtPosition(lift, forcePoint, state.CenterOfMass);
                 SubmergedVolume += volume;
                 BuoyancyNewtons += lift.y;
             }
 
-            // Summing forces and moments is equivalent to applying each force at its own location.
-            // No position/rotation assignment and no frozen axes: the Rigidbody integrates all six DOF.
-            body.AddForce(totalForce, ForceMode.Force);
-            body.AddTorque(totalTorque, ForceMode.Force);
+            // 浮力和水阻分开汇总，最终仅由协调器施力；未接入协调器时使用上方兼容入口。
+            // 【波浪接入 4/4：吃水显示】目前比较船根位置的水位和船壳包围盒最低点，仅供静水调试。
+            // 倾斜时包围盒角点可能不在真实船壳上；波面起伏后，单一水位也不能代表整船水线。
+            // 后续应明确首/尾或各位置的局部吃水定义，并同步修改面板标签与显示；此值不参与受力。
             float lowest = float.PositiveInfinity;
             for (int corner = 0; corner < 8; corner++)
             {
@@ -252,9 +337,16 @@ namespace USV.Simulation
                 lowest = Mathf.Min(lowest, transform.TransformPoint(localHullBounds.center +
                     Vector3.Scale(localHullBounds.extents, sign)).y);
             }
-            DraftEstimate = Mathf.Max(0f, waterSurface.GetHeight(body.position) - lowest);
+            DraftEstimate = Mathf.Max(0f, waterSurface.Sample(state.Position, simulationTime).Height - lowest);
+            return load;
         }
 
+        /// <summary>
+        /// 选中船时绘制部分采样点：点位置在水上为黄色、水下为青色，红点是重心而不是浮心。
+        /// 颜色只表示采样中心的位置，不表示整个小格已完全出水或浸没；绘制不参与受力。
+        /// 【波浪接入】使用与物理一致的缓存数据；编辑器模式的数据可用性需另行处理，
+        /// 避免 Gizmos 的多次绘制反复发起昂贵查询或覆盖物理查询。
+        /// </summary>
         private void OnDrawGizmosSelected()
         {
             if (!showSamples || (!prepared && !RebuildSamples(false))) return;
@@ -263,7 +355,8 @@ namespace USV.Simulation
             for (int i = 0; i < samples.Count; i += stride)
             {
                 Vector3 point = transform.TransformPoint(samples[i]);
-                Gizmos.color = waterSurface != null && point.y < waterSurface.GetHeight(point)
+                float sampleTime = Application.isPlaying ? Time.fixedTime : 0f;
+                Gizmos.color = waterSurface != null && point.y < waterSurface.Sample(point, sampleTime).Height
                     ? Color.cyan : Color.yellow;
                 Gizmos.DrawSphere(point, radius);
             }
