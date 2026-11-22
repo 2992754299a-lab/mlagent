@@ -3,8 +3,10 @@ using UnityEngine;
 
 namespace USV.Simulation
 {
+    public enum HullGeometryMode { BoxColliders = 0, ClosedMesh = 1 }
+
     /// <summary>
-    /// Initial hydrostatic approximation: sample the UNION of selected hull boxes into cells,
+    /// Initial hydrostatic approximation: sample hull-box unions or a closed hull mesh into cells,
     /// estimate submerged volume, and sum Archimedes forces and dissipative water resistance.
     /// This is not mesh-accurate hydrodynamics or the complete six-DOF model from the thesis.
     /// Overlaps between source boxes are counted once. Superstructure boxes must be excluded.
@@ -13,6 +15,8 @@ namespace USV.Simulation
     public class HullBuoyancy : MonoBehaviour
     {
         public StillWaterSurface waterSurface;
+        public HullGeometryMode geometryMode = HullGeometryMode.BoxColliders;
+        public MeshFilter hullMesh;
         [Tooltip("只选择排水船体的盒碰撞体，不包括船舱、测量框。Hull displacement boxes only.")]
         public BoxCollider[] hullColliders = new BoxCollider[0];
         [Tooltip("船体局部 X/Y/Z 方向的体积采样分辨率。Volume sampling resolution.")]
@@ -54,6 +58,8 @@ namespace USV.Simulation
             prepared = false;
             samples.Clear();
             body = GetComponent<Rigidbody>();
+            if (geometryMode == HullGeometryMode.ClosedMesh)
+                return RebuildMeshSamples(reportErrors);
             if (body == null || hullColliders == null || hullColliders.Length == 0)
                 return Fail("请指定船体盒碰撞体 / Assign hull boxes.", reportErrors);
 
@@ -107,6 +113,81 @@ namespace USV.Simulation
 
             prepared = samples.Count > 0;
             return prepared || Fail("没有生成有效采样点 / No hull samples generated.", reportErrors);
+        }
+
+        private bool RebuildMeshSamples(bool reportErrors)
+        {
+            if (hullMesh == null || hullMesh.sharedMesh == null || !hullMesh.sharedMesh.isReadable)
+                return Fail("请指定 BuoyancyHull 的 Mesh Filter，并开启 FBX 的 Read/Write。", reportErrors);
+
+            // Bake the source's relative position, rotation and scale into boat-local coordinates once.
+            Vector3[] vertices = hullMesh.sharedMesh.vertices;
+            int[] triangles = hullMesh.sharedMesh.triangles;
+            if (vertices.Length == 0 || triangles.Length == 0)
+                return Fail("排水船壳没有有效网格 / Empty displacement mesh.", reportErrors);
+            Matrix4x4 meshToBoat = transform.worldToLocalMatrix * hullMesh.transform.localToWorldMatrix;
+            localHullBounds = new Bounds(meshToBoat.MultiplyPoint3x4(vertices[0]), Vector3.zero);
+            for (int i = 0; i < vertices.Length; i++)
+            {
+                vertices[i] = meshToBoat.MultiplyPoint3x4(vertices[i]);
+                localHullBounds.Encapsulate(vertices[i]);
+            }
+
+            int nx = Mathf.Clamp(resolution.x, 2, 32);
+            int ny = Mathf.Clamp(resolution.y, 2, 32);
+            int nz = Mathf.Clamp(resolution.z, 2, 32);
+            cellSize = new Vector3(localHullBounds.size.x / nx,
+                localHullBounds.size.y / ny, localHullBounds.size.z / nz);
+            localCellVolume = cellSize.x * cellSize.y * cellSize.z;
+            if (localCellVolume <= 0f) return Fail("排水船壳体积为零 / Zero-size displacement mesh.", reportErrors);
+
+            // One Z-directed scanline per X/Y column, rather than one ray per voxel.
+            // Intersect the source triangles directly: no extra MeshCollider or scene raycasts.
+            var crossings = new List<float>();
+            float epsilon = localHullBounds.size.magnitude * 0.000001f;
+            for (int x = 0; x < nx; x++)
+            for (int y = 0; y < ny; y++)
+            {
+                float px = localHullBounds.min.x + cellSize.x * (x + 0.5f);
+                float py = localHullBounds.min.y + cellSize.y * (y + 0.5f);
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    crossings.Clear();
+                    // Tiny deterministic offsets avoid rays lying exactly along mesh edges.
+                    float rx = px + epsilon * (attempt == 0 ? 0.37f : -0.73f);
+                    float ry = py + epsilon * (attempt == 0 ? 0.61f : -0.29f);
+                    for (int i = 0; i < triangles.Length; i += 3)
+                    {
+                        Vector3 a = vertices[triangles[i]];
+                        Vector3 b = vertices[triangles[i + 1]];
+                        Vector3 c = vertices[triangles[i + 2]];
+                        float denominator = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+                        if (Mathf.Abs(denominator) < 1e-10f) continue;
+                        float u = ((b.y - c.y) * (rx - c.x) + (c.x - b.x) * (ry - c.y)) / denominator;
+                        float v = ((c.y - a.y) * (rx - c.x) + (a.x - c.x) * (ry - c.y)) / denominator;
+                        if (u >= 0f && v >= 0f && u + v <= 1f)
+                            crossings.Add(u * a.z + v * b.z + (1f - u - v) * c.z);
+                    }
+                    crossings.Sort();
+                    for (int i = crossings.Count - 1; i > 0; i--)
+                        if (crossings[i] - crossings[i - 1] < epsilon) crossings.RemoveAt(i);
+                    if (crossings.Count % 2 == 0) break;
+                }
+                if (crossings.Count % 2 != 0)
+                {
+                    samples.Clear();
+                    return Fail("船壳截线未闭合，请检查 BuoyancyHull 的封口或重叠面。", reportErrors);
+                }
+                int crossing = 0;
+                for (int z = 0; z < nz; z++)
+                {
+                    float pz = localHullBounds.min.z + cellSize.z * (z + 0.5f);
+                    while (crossing < crossings.Count && crossings[crossing] < pz) crossing++;
+                    if (crossing % 2 == 1) samples.Add(new Vector3(px, py, pz));
+                }
+            }
+            prepared = samples.Count > 0;
+            return prepared || Fail("船壳内未生成采样点 / No samples inside displacement mesh.", reportErrors);
         }
 
         private bool Fail(string message, bool reportErrors)

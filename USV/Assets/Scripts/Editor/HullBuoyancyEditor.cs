@@ -9,10 +9,14 @@ namespace USV.Simulation.Editor
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            EditorGUILayout.HelpBox("静水测试近似模型：使用所选船体碰撞盒的体积并集估算排水量。\n" +
+            EditorGUILayout.HelpBox("静水测试近似模型：按所选碰撞盒或封闭船壳采样估算排水量。\n" +
                 "质量、重心和阻尼均为可调测试参数，尚未标定为实船或论文的完整水动力模型。", MessageType.Info);
             Field("waterSurface", "水面 / Water Surface");
-            Field("hullColliders", "排水船体 / Hull Colliders");
+            Field("geometryMode", "排水几何 / Geometry Mode");
+            if (serializedObject.FindProperty("geometryMode").enumValueIndex == 0)
+                Field("hullColliders", "排水船体 / Hull Colliders");
+            else
+                Field("hullMesh", "排水船壳 / Buoyancy Hull Mesh");
             Field("resolution", "采样分辨率 / Resolution");
             Field("waterResistance", "水阻尼 (1/s) / Water Resistance");
             Field("showSamples", "显示采样点 / Show Samples");

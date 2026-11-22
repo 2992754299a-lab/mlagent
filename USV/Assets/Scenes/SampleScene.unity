@@ -684,6 +684,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: BuoyancyHull
       objectReference: {fileID: 0}
+    - target: {fileID: 9033058862568800447, guid: e32eb2cc48264ff40809a1be0d4fc27d, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects:
     - {fileID: 65702495048144492, guid: e32eb2cc48264ff40809a1be0d4fc27d, type: 3}
@@ -1056,12 +1060,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   waterSurface: {fileID: 2100000001}
+  geometryMode: 1
+  hullMesh: {fileID: 2100000003}
   hullColliders:
   - {fileID: 1671275328}
   - {fileID: 428142873}
   resolution: {x: 10, y: 8, z: 24}
   waterResistance: 6
   showSamples: 1
+--- !u!33 &2100000003 stripped
+MeshFilter:
+  m_CorrespondingSourceObject: {fileID: -8018646529773994903, guid: e32eb2cc48264ff40809a1be0d4fc27d, type: 3}
+  m_PrefabInstance: {fileID: 785212659}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
