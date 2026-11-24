@@ -14,7 +14,8 @@ namespace USV.Simulation.Editor
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            EditorGUILayout.HelpBox("静水测试近似模型：按所选碰撞盒或封闭船壳采样估算排水量。\n" +
+            EditorGUILayout.HelpBox("体积采样浮力：按所选碰撞盒或封闭船壳估算局部浸水和排水量。\n" +
+                "Water Surface 选择 OceanGround 使用静水，选择 FFT_Ocean 接入波浪；物理步统一准备数据。\n" +
                 "质量、重心和阻尼均为可调测试参数，尚未标定为实船或论文的完整水动力模型。", MessageType.Info);
             Field("waterSurface", "水面 / Water Surface");
             Field("geometryMode", "排水几何 / Geometry Mode");
@@ -42,8 +43,10 @@ namespace USV.Simulation.Editor
                 EditorGUILayout.FloatField("近似船体体积 (m³)", hull.HullVolume);
                 EditorGUILayout.FloatField("当前排水体积 (m³)", hull.SubmergedVolume);
                 EditorGUILayout.FloatField("当前浮力 (N)", hull.BuoyancyNewtons);
-                EditorGUILayout.FloatField("包围盒吃水估计 (m)", hull.DraftEstimate);
+                EditorGUILayout.FloatField("船根处水位到包围盒最低点 (m)", hull.DraftEstimate);
+                EditorGUILayout.Toggle("水面数据就绪 / Water Data Ready", hull.WaterDataReady);
             }
+            if (!string.IsNullOrEmpty(hull.WaterDataError)) EditorGUILayout.HelpBox(hull.WaterDataError, MessageType.Error);
             if (hull.waterSurface != null && hull.HullVolume > 0f &&
                 hull.GetComponent<Rigidbody>().mass >= hull.waterSurface.density * hull.HullVolume)
                 EditorGUILayout.HelpBox("测试质量超过本近似船体的最大排水能力，船会下沉。", MessageType.Warning);
@@ -66,7 +69,8 @@ namespace USV.Simulation.Editor
             serializedObject.Update();
             EditorGUILayout.HelpBox("简化推进：通过重心的前后推力 + 绕船体 Y 轴的力矩，可原地转向。\n" +
                 "W/S 或 ↑/↓ 前后，A/D 或 ←/→ 转向；松键/空格撤去指令，船不会立即停住。\n" +
-                "接算法时切换为脚本 / Script，调用 SetCommand(油门, 转向)。", MessageType.Info);
+                "脚本 / Script 模式保持上次指令；SetCommand(0, 0) 撤去目标推进，ClearCommand 立即清零推进输出。\n" +
+                "零指令仍保留惯性和环境受力，不会定点停船。", MessageType.Info);
             EditorGUILayout.PropertyField(serializedObject.FindProperty("inputSource"));
             if (serializedObject.FindProperty("inputSource").enumValueIndex == 0)
             {
@@ -90,7 +94,9 @@ namespace USV.Simulation.Editor
                 EditorGUILayout.FloatField("当前转向 / Steering", vessel.Steering);
                 EditorGUILayout.FloatField("推进器输出 (N)", vessel.ActualThrust);
                 EditorGUILayout.FloatField("转向输出 (N·m)", vessel.ActualYawTorque);
-                EditorGUILayout.FloatField("前向速度 (m/s)", vessel.ForwardSpeed);
+                EditorGUILayout.FloatField("对地前向速度 (m/s) / Forward", vessel.ForwardSpeed);
+                EditorGUILayout.FloatField("对地侧向速度 (m/s) / Lateral", vessel.LateralSpeed);
+                EditorGUILayout.FloatField("对地水平速度 (m/s) / Horizontal", vessel.HorizontalSpeed);
                 EditorGUILayout.FloatField("艏摇角速度 (°/s)", vessel.YawRateDegrees);
                 EditorGUILayout.Vector3Field("浮力 (N)", vessel.BuoyancyLoad.Force);
                 EditorGUILayout.Vector3Field("水阻力 (N)", vessel.ResistanceLoad.Force);

@@ -3,9 +3,8 @@ using UnityEngine;
 namespace USV.Simulation
 {
     /// <summary>
-    /// 当前阶段的静水数据源：水平水面、水密度均匀、水体静止；海面网格只负责显示。
-    /// 【波浪接入】此类的查询与 HullBuoyancy.CalculateBuoyancy / VesselDynamics.CalculateResistance 必须配套修改，
-    /// 确保渲染和物理读取同一波场、同一时间的数据；本类目前没有动态海面查询或缓存。
+    /// 静水实现和水面查询基类。动态水面覆盖准备与查询方法，船体不依赖具体海浪类型。
+    /// 每个物理步先准备整份数据，再逐点读取；调试绘制只查询已有数据。
     /// </summary>
     public class StillWaterSurface : MonoBehaviour
     {
@@ -22,8 +21,31 @@ namespace USV.Simulation
         [Min(1f), Tooltip("海水密度 kg/m³；1025 是本测试的假定值。Water density, not a measured vessel parameter.")]
         public float density = 1025f;
 
+        public string SurfaceDataError { get; protected set; } = "";
+        public virtual float QueryTime => Application.isPlaying ? Time.fixedTime : 0f;
+
+        /// <summary>物理步的数据准备入口。静水不需要 GPU 或缓存；动态水面保证同一步只准备一次。</summary>
+        public virtual bool PrepareSurfaceData(float simulationTime)
+        {
+            bool valid = isActiveAndEnabled && !float.IsNaN(simulationTime) && !float.IsInfinity(simulationTime);
+            SurfaceDataError = valid ? "" : "水面未启用或时间无效 / Water surface is disabled or time is invalid.";
+            return valid;
+        }
+
+        /// <summary>不触发数据准备的查询。未就绪时返回 false，供受力计算和 Gizmos 共用。</summary>
+        public virtual bool TrySample(Vector3 worldPosition, float simulationTime, out WaterSample sample)
+        {
+            sample = default;
+            if (!isActiveAndEnabled || float.IsNaN(simulationTime) || float.IsInfinity(simulationTime)
+                || !Finite(worldPosition.x) || !Finite(worldPosition.y) || !Finite(worldPosition.z)) return false;
+            sample = Sample(worldPosition, simulationTime);
+            return true;
+        }
+
+        private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
         /// <summary>
-        /// 统一物理查询接口。未来波浪适配器继承本类并覆盖 Sample，使用传入的 simulationTime。
+        /// 统一物理查询接口。波浪适配器覆盖 Sample，使用传入的 simulationTime。
         /// 静水仍调用原高度/速度接口，兼容已有数据源；波浪几何裁剪、动压力和异步缓存需另行实现。
         /// 同一物理步所有模块使用同一个时刻，海面显示也应与该数据源保持一致。
         /// </summary>
