@@ -1,0 +1,267 @@
+--- a/Shared/Scripts/AlignSceneViewToCamera.cs
++++ b/Shared/Scripts/AlignSceneViewToCamera.cs
+@@ -21,7 +21,9 @@
+ #pragma warning restore 414
+ 
+ #if UNITY_EDITOR
+-        static int s_Scene;
++        // Keep the Scene value instead of converting its handle to an int.
++        // New Unity versions use SceneHandle and reject the old implicit conversions.
++        static Scene s_Scene;
+         static bool s_SceneChanged;
+ 
+         [InitializeOnLoadMethod]
+@@ -29,16 +31,16 @@
+         {
+             EditorSceneManager.sceneClosed -= OnSceneClosed;
+             EditorSceneManager.sceneClosed += OnSceneClosed;
+-            s_Scene = SceneManager.GetActiveScene().handle;
++            s_Scene = SceneManager.GetActiveScene();
+         }
+ 
+         static void OnSceneClosed(Scene a)
+         {
+             // TODO: Report to Unity
+             // Does not work if only game view is open. Handles will never update.
+-            if (s_Scene == a.handle) return;
++            if (s_Scene == a) return;
+             s_SceneChanged = true;
+-            s_Scene = a.handle;
++            s_Scene = a;
+         }
+ 
+         void OnEnable()
+--- a/Runtime/Scripts/WaterRenderer.Universal.cs
++++ b/Runtime/Scripts/WaterRenderer.Universal.cs
+@@ -133,7 +133,9 @@
+             public override void RecordRenderGraph(UnityEngine.Rendering.RenderGraphModule.RenderGraph graph, ContextContainer frame)
+             {
+                 var resources = frame.Get<UniversalResourceData>();
++#if !UNITY_6000_4_OR_NEWER
+                 var descriptor = resources.cameraDepthTexture.GetDescriptor(graph);
++#endif
+ 
+                 if (_Water.WriteToColorTexture)
+                 {
+@@ -142,12 +144,18 @@
+ 
+                 if (_Water.WriteToDepthTexture)
+                 {
++#if !UNITY_6000_4_OR_NEWER
+                     // Whether we a writing to color or depth format.
+                     _CopyDepthPass.CopyToDepth = descriptor.colorFormat == UnityEngine.Experimental.Rendering.GraphicsFormat.None;
++#endif
++                    // Unity 6.4+ derives the output format from the TextureHandles.
+                     _CopyDepthPass.Render(graph, frame, resources.cameraDepthTexture, resources.cameraDepth);
+                 }
+             }
+ 
++#endif
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
++#if UNITY_6000_0_OR_NEWER
+             [System.Obsolete]
+ #endif
+             public override void OnCameraSetup(CommandBuffer buffer, ref RenderingData data)
+@@ -182,7 +190,9 @@
+                     queue.Remove(_CopyDepthPass);
+                 }
+             }
+-
++#endif
++
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
+ #if UNITY_6000_0_OR_NEWER
+             [System.Obsolete]
+ #endif
+@@ -190,6 +200,7 @@
+             {
+                 // Blank
+             }
++#endif
+         }
+     }
+ }
+--- a/Runtime/Scripts/Meniscus/Meniscus.Universal.cs
++++ b/Runtime/Scripts/Meniscus/Meniscus.Universal.cs
+@@ -101,6 +101,9 @@
+                     }
+                 }
+ 
++#endif
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
++#if UNITY_6000_0_OR_NEWER
+                 [System.Obsolete]
+ #endif
+                 public override void Execute(ScriptableRenderContext context, ref RenderingData data)
+@@ -110,6 +113,7 @@
+                     context.ExecuteCommandBuffer(buffer);
+                     CommandBufferPool.Release(buffer);
+                 }
++#endif
+             }
+         }
+     }
+--- a/Runtime/Scripts/Surface/SurfaceRenderer.Universal.cs
++++ b/Runtime/Scripts/Surface/SurfaceRenderer.Universal.cs
+@@ -130,6 +130,9 @@
+                 }
+             }
+ 
++#endif
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
++#if UNITY_6000_0_OR_NEWER
+             [System.Obsolete]
+ #endif
+             public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
+@@ -156,6 +159,7 @@
+                 context.ExecuteCommandBuffer(buffer);
+                 CommandBufferPool.Release(buffer);
+             }
++#endif
+         }
+     }
+ }
+--- a/Runtime/Scripts/Data/SampleShadowsURP.RenderGraph.cs
++++ b/Runtime/Scripts/Data/SampleShadowsURP.RenderGraph.cs
+@@ -45,6 +45,7 @@
+             }
+         }
+ 
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
+         [System.Obsolete]
+         public override void Execute(ScriptableRenderContext context, ref RenderingData data)
+         {
+@@ -54,6 +55,7 @@
+             context.ExecuteCommandBuffer(buffer);
+             CommandBufferPool.Release(buffer);
+         }
++#endif
+     }
+ }
+ 
+--- a/Runtime/Scripts/Volume/UnderwaterEffectPassURP.RenderGraph.cs
++++ b/Runtime/Scripts/Volume/UnderwaterEffectPassURP.RenderGraph.cs
+@@ -30,12 +30,15 @@
+             }
+         }
+ 
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
+         [System.Obsolete]
+         public override void OnCameraSetup(CommandBuffer buffer, ref RenderingData data)
+         {
+             _PassData.Init(data.GetFrameData());
+         }
++#endif
+ 
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
+         [System.Obsolete]
+         public override void Execute(ScriptableRenderContext context, ref RenderingData data)
+         {
+@@ -46,6 +49,7 @@
+             context.ExecuteCommandBuffer(buffer);
+             CommandBufferPool.Release(buffer);
+         }
++#endif
+     }
+ 
+     partial class CopyDepthBufferPassURP
+@@ -65,10 +69,16 @@
+ 
+                 if (builder == null)
+                 {
++#if UNITY_6000_4_OR_NEWER
++                    // Keep the removed compatibility API out of Unity 6.4+ builds.
++                    // RecordRenderGraph supplies a builder and uses active textures below.
++                    throw new System.NotSupportedException("Crest: Unity 6.4+ requires a RenderGraph pass builder.");
++#else
+ #pragma warning disable CS0618 // Type or member is obsolete
+                     colorTargetHandle = cameraData.renderer.cameraColorTargetHandle;
+                     depthTargetHandle = cameraData.renderer.cameraDepthTargetHandle;
+ #pragma warning restore CS0618 // Type or member is obsolete
++#endif
+                 }
+                 else
+                 {
+@@ -99,12 +109,15 @@
+             }
+         }
+ 
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
+         [System.Obsolete]
+         public override void OnCameraSetup(CommandBuffer buffer, ref RenderingData data)
+         {
+             _PassData.Init(data.GetFrameData());
+         }
++#endif
+ 
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
+         [System.Obsolete]
+         public override void Execute(ScriptableRenderContext context, ref RenderingData data)
+         {
+@@ -115,6 +128,7 @@
+             context.ExecuteCommandBuffer(buffer);
+             CommandBufferPool.Release(buffer);
+         }
++#endif
+     }
+ }
+ 
+--- a/Runtime/Scripts/Surface/SurfaceRenderer.LevelDepthTexture.Universal.cs
++++ b/Runtime/Scripts/Surface/SurfaceRenderer.LevelDepthTexture.Universal.cs
+@@ -70,6 +70,9 @@
+                 }
+             }
+ 
++#endif
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
++#if UNITY_6000_0_OR_NEWER
+             [System.Obsolete]
+ #endif
+             public override void Execute(ScriptableRenderContext context, ref RenderingData data)
+@@ -79,6 +82,7 @@
+                 context.ExecuteCommandBuffer(buffer);
+                 CommandBufferPool.Release(buffer);
+             }
++#endif
+         }
+     }
+ }
+--- a/Runtime/Scripts/Mask/MaskRenderer.Universal.cs
++++ b/Runtime/Scripts/Mask/MaskRenderer.Universal.cs
+@@ -86,6 +86,9 @@
+                 }
+             }
+ 
++#endif
++#if !UNITY_6000_4_OR_NEWER // Compatibility-mode callbacks were removed in Unity 6.4.
++#if UNITY_6000_0_OR_NEWER
+             [System.Obsolete]
+ #endif
+             public override void Execute(ScriptableRenderContext context, ref RenderingData data)
+@@ -96,6 +99,7 @@
+                 context.ExecuteCommandBuffer(buffer);
+                 CommandBufferPool.Release(buffer);
+             }
++#endif
+         }
+     }
+ }
+--- a/Runtime/Scripts/Utility/Shared/Rendering/RenderGraphUtility.cs
++++ b/Runtime/Scripts/Utility/Shared/Rendering/RenderGraphUtility.cs
+@@ -63,10 +63,16 @@
+ 
+                 if (builder == null)
+                 {
++#if UNITY_6000_4_OR_NEWER
++                    // URP removed compatibility mode in Unity 6.4. TextureHandles must
++                    // be obtained while recording a RenderGraph pass, with its builder.
++                    throw new System.NotSupportedException("Crest: Unity 6.4+ requires a RenderGraph pass builder.");
++#else
+ #pragma warning disable CS0618 // Type or member is obsolete
+                     colorTargetHandle = cameraData.renderer.cameraColorTargetHandle;
+                     depthTargetHandle = cameraData.renderer.cameraDepthTargetHandle;
+ #pragma warning restore CS0618 // Type or member is obsolete
++#endif
+                 }
+                 else
+                 {

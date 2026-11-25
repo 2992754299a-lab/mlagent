@@ -152,6 +152,15 @@
         "com.unity.modules.physics": "1.0.0"
       }
     },
+    "com.waveharmonic.crest": {
+      "version": "file:F:/Git_Unity/ThirdParty/Crest-5.6.3",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.render-pipelines.core": "14.0.12",
+        "com.unity.shadergraph": "14.0.12"
+      }
+    },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
       "depth": 0,

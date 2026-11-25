@@ -1194,6 +1194,27 @@ MonoBehaviour:
     useWaterVelocity: 1
     linear: {x: 3, y: 6, z: 0.5}
     quadratic: {x: 1, y: 0, z: 0.15}
+  addedMass:
+    enabled: 1
+    massRatios: {x: 0.5, y: 0.5, z: 0.1}
+    inertiaRatios: {x: 0.5, y: 0.5, z: 0.2}
+  autopilot:
+    mode: 0
+    targetSpeed: 2
+    targetHeading: 0
+    speedPid:
+      p: 0.8
+      i: 0.15
+      d: 0
+    headingPid:
+      p: 1.5
+      i: 0.05
+      d: 1.2
+    derivativeFilterTime: 0.2
+    waypoints: []
+    arrivalRadius: 2
+    lookAhead: 5
+    slowdownDistance: 5
   additionalLoads: []
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
