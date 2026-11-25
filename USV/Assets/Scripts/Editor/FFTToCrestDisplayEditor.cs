@@ -20,14 +20,10 @@ namespace USV.Simulation.Editor
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("inputShader"));
                 EditorGUILayout.PropertyField(serializedObject.FindProperty("inputSize"));
             }
-            EditorGUI.BeginChangeCheck();
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("showCrest"));
-            bool displayChanged = EditorGUI.EndChangeCheck();
             serializedObject.ApplyModifiedProperties();
             var bridge = (FFTToCrestDisplay)target;
-            if (Application.isPlaying && displayChanged) bridge.RefreshDisplaySelection();
             EditorGUILayout.HelpBox("本组件只接管显示，不造浪、不查询 Crest 水速、不施加船体受力。\n" +
-                "Play 后切换 Show Crest 比较两套显示。覆盖框外尚未接入 FFT；本轮不启用动态尾流。", MessageType.Info);
+                "海面外观请调整 CrestFFT_Water 材质。覆盖框外尚未接入 FFT；本轮不启用动态尾流。", MessageType.Info);
             EditorGUILayout.HelpBox(bridge.Status, Application.isPlaying && !bridge.SnapshotBound ? MessageType.Warning : MessageType.None);
             using (new EditorGUI.DisabledScope(true))
             {
@@ -55,9 +51,10 @@ namespace USV.Simulation.Editor
                 Undo.RecordObject(existing.gameObject, "Enable repaired Crest bridge");
                 existing.water.enabled = true; // Start a complete native surface in Edit mode before FFT/Play.
                 existing.gameObject.SetActive(true);
+                CleanLegacyDisplays(existing.source);
                 EditorSceneManager.MarkSceneDirty(scene);
                 Selection.activeGameObject = existing.gameObject;
-                Debug.Log("已修正接入对象：先完整初始化 Crest 基础水面；Play 后接入 FFT。请检查 Crest Surface Ready。", existing);
+                Debug.Log("Crest 已配置，旧 FFT 显示组件已清理。请保存场景；物理水面引用不变。", existing);
                 return;
             }
             var sources = scene.GetRootGameObjects().SelectMany(g => g.GetComponentsInChildren<FFTOcean_Script>(true)).ToArray();
@@ -97,10 +94,31 @@ namespace USV.Simulation.Editor
             bridge.inputShader = shader;
             water.enabled = true; // Let Crest initialize via its normal Start lifecycle, not a LateUpdate toggle.
             root.SetActive(true);
+            CleanLegacyDisplays(source);
             EditorSceneManager.MarkSceneDirty(scene); // User chooses whether/when to save.
             Selection.activeGameObject = root;
-            Debug.Log("Crest 接入对象已配置。原 FFT、船体和波浪参数未改动。请在 Play 中检查 Snapshot Bound，" +
-                "并切换 Show Crest 做显示对照。场景尚未自动保存。", root);
+            Debug.Log("Crest 已接管海面显示，旧 FFT 显示组件已清理。波浪及船体参数未改动；请保存场景。", root);
+        }
+
+        // Explicit, undoable scene migration. Never run it automatically during reload or Play.
+        private static void CleanLegacyDisplays(FFTOcean_Script source)
+        {
+            if (source == null) return;
+            var renderer = source.GetComponent<MeshRenderer>();
+            var filter = source.GetComponent<MeshFilter>();
+            if (renderer != null) Undo.DestroyObjectImmediate(renderer);
+            if (filter != null) Undo.DestroyObjectImmediate(filter);
+            // Keep static-water data providers for physics tests, but avoid drawing the old
+            // OceanGround plane over Crest. Material assets still referenced by it are retained.
+            foreach (var baseline in source.gameObject.scene.GetRootGameObjects()
+                .SelectMany(g => g.GetComponentsInChildren<StillWaterSurface>(true)))
+            {
+                if (baseline.GetType() != typeof(StillWaterSurface)) continue;
+                var plane = baseline.GetComponent<MeshRenderer>();
+                if (plane == null || !plane.enabled) continue;
+                Undo.RecordObject(plane, "Disable legacy static-water display");
+                plane.enabled = false;
+            }
         }
     }
 }

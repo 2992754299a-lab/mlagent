@@ -35,7 +35,7 @@ Material:
   - _DOUBLESIDED_ON
   - _ENABLE_FOG_ON_TRANSPARENT
   - _TRANSPARENT_WRITES_MOTION_VEC
-  m_LightmapFlags: 2
+  m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 1
   m_CustomRenderQueue: 3000
@@ -58,6 +58,11 @@ Material:
     - _BUILTIN_QueueControl: 0
     - _BUILTIN_SrcBlend: 5
     - _BUILTIN_ZWrite: 1
+    - _Crest_SSSEnabled: 1
+    - _Crest_SSSIntensity: 10
+    - _Crest_SSSPinchFalloff: 2
+    - _Crest_SSSPinchMaximum: 1.45
+    - _Crest_SSSPinchMinimum: 0.45
     - _CullMode: 0
     - _CullModeForward: 0
     - _DstBlend: 10
@@ -68,6 +73,9 @@ Material:
     - _ZTestGBuffer: 3
     - _ZWrite: 1
     m_Colors:
+    - _Crest_Absorption: {r: 1.5743582, g: 0.34465033, b: 0.5908797, a: 1}
+    - _Crest_AbsorptionColor: {r: 0.49808654, g: 0.8584906, b: 0.7698286, a: 0.3529412}
+    - _Crest_Scattering: {r: 0, g: 0.09803916, b: 0.19999993, a: 0.47058824}
     - _DoubleSidedConstants: {r: 1, g: 1, b: 1, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

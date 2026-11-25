@@ -4,8 +4,6 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 namespace USV.Simulation.Editor
@@ -20,9 +18,6 @@ namespace USV.Simulation.Editor
                 "查询要求 Choppiness = 0；水速采用平均水面处的线性波近似，不随查询深度衰减。", MessageType.Info);
             serializedObject.Update();
             Field("FFTComputeShader", "计算 Shader / Compute Shader");
-            Field("FFTWaterShader", "显示 Shader / Water Shader");
-            Field("surfaceSize", "海面尺寸 (m) / Surface Size");
-            Field("meshCells", "网格格数 / Mesh Cells");
             Field("waveStrength", "起伏强度 / Wave Strength");
             Field("choppiness", "水平挤压 / Choppiness");
             Field("spectrumModel", "波谱方法 / Spectrum Model");
@@ -51,12 +46,8 @@ namespace USV.Simulation.Editor
             Field("minimumWavelength", "最短波长 (m) / Minimum Wavelength");
             Field("playbackSpeed", "预览播放速度 / Playback Speed");
             using (new EditorGUI.DisabledScope(((FFTOcean_Script)target).PhysicsDriven))
-                Field("automaticPlayback", "独立预览自动播放 / Automatic Playback");
+                Field("automaticPlayback", "独立数据时钟 / Automatic Playback");
             Field("seed", "随机种子 / Seed");
-            Field("waterColor", "海水颜色 / Water Color");
-            Field("crestColor", "浪峰颜色 / Crest Color");
-            Field("smoothness", "光滑度 / Smoothness");
-            Field("stillWaterRenderer", "原静水显示 / Still-water Renderer");
             Field("density", "水密度 (kg/m³) / Density");
             Field("enableSurfaceQueries", "启用海面查询 / Enable Surface Queries");
             Field("showQueryProbe", "显示查询点 / Show Query Probe");
@@ -69,7 +60,7 @@ namespace USV.Simulation.Editor
             {
                 EditorGUILayout.Toggle("已初始化 / Ready", ocean.IsReady);
                 EditorGUILayout.Toggle("由物理步驱动 / Physics Driven", ocean.PhysicsDriven);
-                EditorGUILayout.FloatField("预览时间 (s) / Preview Time", ocean.PreviewTime);
+                EditorGUILayout.FloatField("波浪时间 (s) / Wave Time", ocean.WaveTime);
                 EditorGUILayout.IntField("波谱生成次数 / Spectrum Builds", ocean.SpectrumBuildCount);
                 EditorGUILayout.Toggle("海面数据就绪 / Surface Data Ready", ocean.SurfaceDataReady);
                 EditorGUILayout.FloatField("数据时间 (s) / Snapshot Time", ocean.SurfaceDataTime);
@@ -101,25 +92,23 @@ namespace USV.Simulation.Editor
         }
     }
 
-    /// <summary>Scene setup and an optional GPU/render validation menu.</summary>
+    /// <summary>Wave-data setup and optional numerical GPU validation; Crest owns rendering.</summary>
     public static class FFTOceanEditor
     {
         private const string ComputePath = "Assets/Shaders/FFTOcean_Compute.compute";
-        private const string ShaderPath = "Assets/Shaders/FFTOcean_Shader.shader";
-        private const string PreviewName = "FFT_Ocean";
-        [MenuItem("USV/海洋预览 Ocean Preview/添加或选中海面 Add or Select")]
-        public static void SetupPreview()
+        private const string OceanName = "FFT_Ocean";
+        [MenuItem("USV/海洋数据 Ocean Data/添加或选中 FFT 数据源 Add or Select")]
+        public static void SetupOcean()
         {
             if (Application.isPlaying) throw new InvalidOperationException("请先停止运行 / Exit Play Mode first.");
             var scene = SceneManager.GetActiveScene();
             var existing = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<FFTOcean_Script>(true)).FirstOrDefault();
             if (existing != null) { Selection.activeGameObject = existing.gameObject; return; }
             var compute = AssetDatabase.LoadAssetAtPath<ComputeShader>(ComputePath);
-            var shader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
-            if (compute == null || shader == null) throw new InvalidOperationException("海面资源未导入 / Ocean assets are not imported.");
+            if (compute == null) throw new InvalidOperationException("FFT Compute Shader 未导入。");
             var water = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<StillWaterSurface>(true)).FirstOrDefault();
-            var go = new GameObject(PreviewName);
-            Undo.RegisterCreatedObjectUndo(go, "Add FFT ocean");
+            var go = new GameObject(OceanName);
+            Undo.RegisterCreatedObjectUndo(go, "Add FFT data source");
             SceneManager.MoveGameObjectToScene(go, scene);
             if (water != null)
             {
@@ -128,25 +117,23 @@ namespace USV.Simulation.Editor
             }
             var ocean = Undo.AddComponent<FFTOcean_Script>(go);
             ocean.FFTComputeShader = compute;
-            ocean.FFTWaterShader = shader;
-            ocean.stillWaterRenderer = water != null ? water.GetComponent<Renderer>() : null;
-            EditorSceneManager.MarkSceneDirty(scene); // Never save over user changes automatically.
+            EditorSceneManager.MarkSceneDirty(scene);
             Selection.activeGameObject = go;
             EditorGUIUtility.PingObject(go);
-            Debug.Log("已添加 FFT_Ocean。点击 Play 预览海面；将船体 Water Surface 指向此组件可接入船浪交互，退出后恢复静水显示。 / Ocean added; assign the hull Water Surface to this ocean for coupling.", go);
+            Debug.Log("已添加 FFT 数据源。海面显示由 Crest 接入对象负责，船体 Water Surface 可继续引用此数据源。", go);
         }
 
-        [MenuItem("USV/海洋预览 Ocean Preview/应用 Phillips 基线 Apply Phillips Baseline")]
+        [MenuItem("USV/海洋数据 Ocean Data/应用 Phillips 基线 Apply Phillips Baseline")]
         public static void ApplyPhillipsBaseline()
         {
-            SetupPreview();
+            SetupOcean();
             var ocean = Selection.activeGameObject.GetComponent<FFTOcean_Script>();
             Undo.RecordObjects(new UnityEngine.Object[] { ocean, ocean.gameObject }, "Configure Phillips ocean");
             ocean.spectrumModel = FFTOcean_Script.SpectrumModel.Phillips;
             ocean.choppiness = 0f;
             ocean.layerCount = 1;
             ocean.enableSurfaceQueries = true;
-            if (ocean.name == "JONSWAP_Ocean_Preview") ocean.name = PreviewName;
+            if (ocean.name == "JONSWAP_Ocean_Preview") ocean.name = OceanName;
             ocean.RebuildSpectrum();
             EditorUtility.SetDirty(ocean);
             EditorSceneManager.MarkSceneDirty(ocean.gameObject.scene);
@@ -157,16 +144,15 @@ namespace USV.Simulation.Editor
         {
             public bool ok;
             public string error, graphicsDevice;
-            public float heightRms, maximumHeight, timeDifference, repeatError, zeroSpectrumError, imageDifference;
+            public float heightRms, maximumHeight, timeDifference, repeatError, zeroSpectrumError;
             public float directSumError, displayedHeightError, verticalVelocityError, periodicError, energyScalingError, multiLayerError;
             public bool queriesUseCache, wrongTimeRejected, choppinessRejected, zeroStrengthIsStill, zeroWindIsStill, jonswapPassed;
             public double readbackMilliseconds;
-            public bool resourcesReleased, baselineRestored;
+            public bool resourcesReleased;
             public int spectrumBuilds;
-            public string[] shaderMessages;
         }
 
-        [MenuItem("USV/海洋预览 Ocean Preview/检查 GPU 与显示 Validate GPU and Render")]
+        [MenuItem("USV/海洋数据 Ocean Data/检查 FFT 数据与查询 Validate FFT Data")]
         public static void Validate()
         {
             if (Application.isPlaying) throw new InvalidOperationException("请先停止运行 / Exit Play Mode first.");
@@ -177,71 +163,36 @@ namespace USV.Simulation.Editor
             FFTOcean_Script ocean = null;
             try
             {
-                var go = new GameObject("Ocean GPU validation");
+                var go = new GameObject("Ocean GPU data validation");
                 SceneManager.MoveGameObjectToScene(go, scene);
                 ocean = go.AddComponent<FFTOcean_Script>();
                 ocean.FFTComputeShader = AssetDatabase.LoadAssetAtPath<ComputeShader>(ComputePath);
-                ocean.FFTWaterShader = AssetDatabase.LoadAssetAtPath<Shader>(ShaderPath);
-                var baseline = new GameObject("Baseline renderer", typeof(MeshRenderer));
-                SceneManager.MoveGameObjectToScene(baseline, scene);
-                var renderer = baseline.GetComponent<MeshRenderer>();
-                renderer.enabled = true;
-                ocean.stillWaterRenderer = renderer;
                 Require(ocean.Initialize(), "Ocean initialization failed.");
-                Require(!renderer.enabled, "Baseline renderer was not hidden.");
-                float[] first = ReadHeights(ocean.HeightTexture);
+                float[] first = ReadHeights(ocean);
                 Require(first.All(Finite), "Non-finite values in initial GPU height output.");
                 result.heightRms = Rms(first);
                 result.maximumHeight = first.Max(value => Mathf.Abs(value));
                 Require(result.heightRms > 0.0001f && result.maximumHeight < 20f, "Unexpected wave magnitude.");
-                var cameraGo = new GameObject("Ocean validation camera", typeof(Camera));
-                SceneManager.MoveGameObjectToScene(cameraGo, scene);
-                var camera = cameraGo.GetComponent<Camera>();
-                camera.enabled = false;
-                camera.scene = scene;
-                camera.clearFlags = CameraClearFlags.SolidColor;
-                camera.backgroundColor = new Color(0.45f, 0.65f, 0.8f);
-                camera.nearClipPlane = 0.1f;
-                camera.farClipPlane = 500f;
-                camera.transform.position = new Vector3(18f, 13f, -24f);
-                camera.transform.LookAt(new Vector3(0f, 0f, 6f));
-                var lightGo = new GameObject("Ocean validation sun", typeof(Light));
-                SceneManager.MoveGameObjectToScene(lightGo, scene);
-                var sun = lightGo.GetComponent<Light>();
-                sun.type = LightType.Directional;
-                sun.intensity = 1.5f;
-                sun.transform.rotation = Quaternion.Euler(38f, -25f, 0f);
-                Color[] image0 = Capture(camera, directory + "/waves-t0.png");
-                ocean.RenderAtTime(2f);
-                float[] second = ReadHeights(ocean.HeightTexture);
+                ocean.EvaluateAtTime(2f);
+                float[] second = ReadHeights(ocean);
                 Require(second.All(Finite), "Non-finite values after time evolution.");
                 result.timeDifference = Difference(first, second);
                 Require(result.timeDifference > 0.0001f, "The waves did not evolve.");
-                Color[] image2 = Capture(camera, directory + "/waves-t2.png");
-                result.imageDifference = image0.Zip(image2, (a, b) => Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b)).Average();
-                Require(result.imageDifference > 0.00001f, "Rendered frames did not change.");
-                ocean.RenderAtTime(0f);
-                result.repeatError = MaximumDifference(first, ReadHeights(ocean.HeightTexture));
+                ocean.EvaluateAtTime(0f);
+                result.repeatError = MaximumDifference(first, ReadHeights(ocean));
                 Require(result.repeatError < 0.00001f, "Fixed time/seed did not reproduce heights.");
                 result.spectrumBuilds = ocean.SpectrumBuildCount;
                 Require(result.spectrumBuilds == 1, "Initial spectrum was unnecessarily rebuilt each frame.");
-                ValidateSurfaceQueries(ocean, result, camera, directory);
-                ocean.waveStrength = 0f;
-                ocean.RenderAtTime(0f);
-                Capture(camera, directory + "/zero-display-amplitude.png");
+                ValidateSurfaceQueries(ocean, result);
                 ocean.layers[0].primary.scale = 0f;
-                ocean.RebuildSpectrum();
-                ocean.RenderAtTime(0f);
-                result.zeroSpectrumError = ReadHeights(ocean.HeightTexture).Max(value => Mathf.Abs(value));
+                ocean.RebuildSpectrum(); ocean.EvaluateAtTime(0f);
+                result.zeroSpectrumError = ReadHeights(ocean).Max(value => Mathf.Abs(value));
                 Require(result.zeroSpectrumError < 0.000001f, "Zero spectrum did not produce zero height.");
                 ocean.ReleaseResources();
-                result.resourcesReleased = !ocean.IsReady && ocean.HeightTexture == null && ocean.DisplacementTexture == null;
-                result.baselineRestored = renderer.enabled;
-                Require(result.resourcesReleased && result.baselineRestored, "Resources or baseline renderer not restored.");
+                result.resourcesReleased = !ocean.IsReady && ocean.InitialSpectrumTexture == null && ocean.DisplacementTexture == null;
+                Require(result.resourcesReleased, "GPU resources were not released.");
                 Require(ocean.Initialize(), "Reinitialization after cleanup failed.");
                 ocean.ReleaseResources();
-                result.shaderMessages = ShaderUtil.GetShaderMessages(ocean.FFTWaterShader).Select(message => message.severity + ": " + message.message).ToArray();
-                Require(!ShaderUtil.ShaderHasError(ocean.FFTWaterShader), "Ocean render shader contains compiler errors.");
                 result.ok = true;
             }
             catch (Exception error) { result.error = error.ToString(); Debug.LogException(error); }
@@ -251,16 +202,16 @@ namespace USV.Simulation.Editor
                 EditorSceneManager.ClosePreviewScene(scene);
                 File.WriteAllText(directory + "/result.json", JsonUtility.ToJson(result, true));
             }
-            Debug.Log("FFT ocean GPU validation: " + (result.ok ? "PASS" : "FAIL") + ". See " + directory + "/result.json");
+            Debug.Log("FFT ocean data validation: " + (result.ok ? "PASS" : "FAIL") + ". See " + directory + "/result.json");
         }
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
-        private static void ValidateSurfaceQueries(FFTOcean_Script ocean, ValidationResult result, Camera camera, string directory)
+        private static void ValidateSurfaceQueries(FFTOcean_Script ocean, ValidationResult result)
         {
             Require(ocean.SurfaceDataReady, "Surface snapshot is not ready: " + ocean.SurfaceDataError);
             ocean.transform.position = new Vector3(0f, 1.25f, 0f);
-            ocean.RenderAtTime(2f);
+            ocean.EvaluateAtTime(2f);
             Color[] initial = ReadLayer(ocean.InitialSpectrumTexture, 0);
             Color[] displayed = ReadLayer(ocean.DisplacementTexture, 0);
             float step = ocean.layers[0].patchLength / FFTOcean_Script.Resolution;
@@ -294,53 +245,51 @@ namespace USV.Simulation.Editor
                 result.verticalVelocityError = Mathf.Max(result.verticalVelocityError,
                     Mathf.Abs((ocean.Sample(points[i], 2f + dt).Height - before[i]) / (2f * dt) - velocity[i]));
             Require(result.verticalVelocityError < 0.002f, "Vertical water velocity is inconsistent with height evolution.");
-            ocean.RenderAtTime(0f);
-            float referenceRms = Rms(ReadHeights(ocean.HeightTexture));
+            ocean.EvaluateAtTime(0f);
+            float referenceRms = Rms(ReadHeights(ocean));
             ocean.phillipsAmplitude *= 4f;
-            ocean.RebuildSpectrum(); ocean.RenderAtTime(0f);
-            result.energyScalingError = Mathf.Abs(Rms(ReadHeights(ocean.HeightTexture)) / referenceRms - 2f);
+            ocean.RebuildSpectrum(); ocean.EvaluateAtTime(0f);
+            result.energyScalingError = Mathf.Abs(Rms(ReadHeights(ocean)) / referenceRms - 2f);
             Require(result.energyScalingError < 0.001f, "Four times Phillips energy did not double height amplitude.");
             ocean.phillipsAmplitude /= 4f;
-            ocean.RebuildSpectrum(); ocean.RenderAtTime(2f);
+            ocean.RebuildSpectrum(); ocean.EvaluateAtTime(2f);
             Vector3 offGrid = new Vector3(-0.137f, 0f, 2.718f);
             ocean.layers[0].weight = 0.3f;
-            ocean.RenderAtTime(2f);
+            ocean.EvaluateAtTime(2f);
             var layer0 = ocean.Sample(offGrid, 2f);
             ocean.layerCount = 2; ocean.layers[0].weight = 0f; ocean.layers[1].weight = 0.7f;
-            ocean.RebuildSpectrum(); ocean.RenderAtTime(2f);
+            ocean.RebuildSpectrum(); ocean.EvaluateAtTime(2f);
             var layer1 = ocean.Sample(offGrid, 2f);
-            ocean.layers[0].weight = 0.3f; ocean.RenderAtTime(2f);
+            ocean.layers[0].weight = 0.3f; ocean.EvaluateAtTime(2f);
             var combined = ocean.Sample(offGrid, 2f);
             result.multiLayerError = Mathf.Max(Mathf.Abs(combined.Height - (layer0.Height + layer1.Height - ocean.transform.position.y)),
                 (combined.Velocity - layer0.Velocity - layer1.Velocity).magnitude);
             Require(result.multiLayerError < 0.0001f, "Layer weights were not shared by height and velocity queries.");
             ocean.layerCount = 1; ocean.layers[0].weight = 1f; ocean.layers[1].weight = 0.35f;
-            ocean.RebuildSpectrum(); ocean.RenderAtTime(2f);
-            ocean.choppiness = 0.1f; ocean.RenderAtTime(2f);
+            ocean.RebuildSpectrum(); ocean.EvaluateAtTime(2f);
+            ocean.choppiness = 0.1f; ocean.EvaluateAtTime(2f);
             result.choppinessRejected = !ocean.TrySample(Vector3.zero, 2f, out _);
             Require(result.choppinessRejected, "Unsupported horizontal displacement silently produced a query.");
-            ocean.choppiness = 0f; ocean.waveStrength = 0f; ocean.RenderAtTime(2f);
+            ocean.choppiness = 0f; ocean.waveStrength = 0f; ocean.EvaluateAtTime(2f);
             var zero = ocean.Sample(offGrid, 2f);
             result.zeroStrengthIsStill = zero.Height == ocean.transform.position.y && zero.Velocity == Vector3.zero && zero.Normal == Vector3.up;
             Require(result.zeroStrengthIsStill, "Zero wave strength did not produce still-water samples.");
             ocean.waveStrength = 0.6f;
             ocean.layers[0].primary.windSpeed = 0f;
-            ocean.RebuildSpectrum(); ocean.RenderAtTime(2f);
+            ocean.RebuildSpectrum(); ocean.EvaluateAtTime(2f);
             zero = ocean.Sample(offGrid, 2f);
             result.zeroWindIsStill = Mathf.Abs(zero.Height - ocean.transform.position.y) < 0.000001f && zero.Velocity.sqrMagnitude < 1e-10f;
             Require(result.zeroWindIsStill, "Zero Phillips wind did not produce still water.");
             ocean.layers[0].primary.windSpeed = 7f;
             ocean.spectrumModel = FFTOcean_Script.SpectrumModel.JONSWAP;
-            ocean.RebuildSpectrum(); ocean.RenderAtTime(2f);
+            ocean.RebuildSpectrum(); ocean.EvaluateAtTime(2f);
             var jon = ocean.Sample(offGrid, 2f);
-            result.jonswapPassed = Finite(jon.Height) && jon.Velocity.sqrMagnitude > 0.000001f && Rms(ReadHeights(ocean.HeightTexture)) > 0.0001f;
+            result.jonswapPassed = Finite(jon.Height) && jon.Velocity.sqrMagnitude > 0.000001f && Rms(ReadHeights(ocean)) > 0.0001f;
             Require(result.jonswapPassed, "JONSWAP comparison mode failed.");
-            Capture(camera, directory + "/jonswap-t2.png");
             ocean.spectrumModel = FFTOcean_Script.SpectrumModel.Phillips;
             ocean.transform.position = Vector3.zero;
-            ocean.RebuildSpectrum(); ocean.RenderAtTime(2f);
+            ocean.RebuildSpectrum(); ocean.EvaluateAtTime(2f);
             result.readbackMilliseconds = ocean.SurfaceDataReadbackMilliseconds;
-            Capture(camera, directory + "/phillips-t2.png");
         }
 
         // Slow reference sum in double precision, independent of the GPU IFFT and CPU bilinear lookup.
@@ -396,43 +345,8 @@ namespace USV.Simulation.Editor
         private static float Difference(float[] a, float[] b) => Mathf.Sqrt(a.Zip(b, (x, y) => (x - y) * (x - y)).Average());
         private static float MaximumDifference(float[] a, float[] b) => a.Zip(b, (x, y) => Mathf.Abs(x - y)).Max();
 
-        private static float[] ReadHeights(RenderTexture texture)
-        {
-            RenderTexture previous = RenderTexture.active;
-            var readable = new Texture2D(texture.width, texture.height, TextureFormat.RGBAFloat, false, true);
-            try
-            {
-                RenderTexture.active = texture;
-                readable.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
-                readable.Apply();
-                return readable.GetPixels().Select(pixel => pixel.r).ToArray();
-            }
-            finally { RenderTexture.active = previous; UnityEngine.Object.DestroyImmediate(readable); }
-        }
-
-        private static Color[] Capture(Camera camera, string path)
-        {
-            var texture = new RenderTexture(960, 600, 24, RenderTextureFormat.ARGB32);
-            var readable = new Texture2D(960, 600, TextureFormat.RGB24, false);
-            RenderTexture previous = RenderTexture.active;
-            try
-            {
-                texture.Create();
-                var request = new UniversalRenderPipeline.SingleCameraRequest { destination = texture };
-                RenderPipeline.SubmitRenderRequest(camera, request);
-                RenderTexture.active = texture;
-                readable.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
-                readable.Apply();
-                File.WriteAllBytes(path, readable.EncodeToPNG());
-                return readable.GetPixels();
-            }
-            finally
-            {
-                RenderTexture.active = previous;
-                texture.Release();
-                UnityEngine.Object.DestroyImmediate(texture);
-                UnityEngine.Object.DestroyImmediate(readable);
-            }
-        }
+        // The displacement array stores Y in G. Do not allocate a duplicate first-layer height texture.
+        private static float[] ReadHeights(FFTOcean_Script ocean) =>
+            ReadLayer(ocean.DisplacementTexture, 0).Select(pixel => pixel.g).ToArray();
     }
 }

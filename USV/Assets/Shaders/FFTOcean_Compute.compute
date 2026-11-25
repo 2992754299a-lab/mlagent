@@ -18,8 +18,6 @@ float _LengthScale0, _LengthScale1, _LengthScale2, _LengthScale3;
 RWTexture2DArray<float4> _InitialSpectrumTexture;
 RWTexture2DArray<float4> _SpectrumTexture;
 RWTexture2DArray<float4> _DisplacementTexture;
-RWTexture2DArray<float2> _SlopeTexture;
-RWTexture2D<float> _BuoyancyData; // Debug first-layer height, not a vessel query.
 RWTexture2DArray<float4> _VelocitySpectrumTexture;
 // Two float4 entries per texel/layer: (height, slopeX, slopeZ, 0), (water velocity XYZ, 0).
 RWStructuredBuffer<float4> _SurfaceQueryData;
@@ -389,8 +387,6 @@ void CS_AssembleTextures(uint3 id : SV_DISPATCHTHREADID)
         float2 finalSlope = s.rg / (1 + abs(s.ba * _WaveSharp));
         // Queries share this exact FFT output. CPU applies the same layer weights and strength.
         _DisplacementTexture[uint3(id.xy, i)] = float4(finalDisplacement, 0);
-        _SlopeTexture[uint3(id.xy, i)] = finalSlope;
-        if (i == 0) _BuoyancyData[id.xy] = finalDisplacement.y;
         float4 velocity = Permute(_VelocitySpectrumTexture[uint3(id.xy, i)], id);
         uint index = 2U * ((uint)i * (uint)_Resolution * (uint)_Resolution + id.y * (uint)_Resolution + id.x);
         _SurfaceQueryData[index] = float4(finalDisplacement.y, finalSlope, 0);

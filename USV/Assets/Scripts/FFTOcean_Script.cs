@@ -9,7 +9,7 @@ namespace USV.Simulation
     /// Provides height, normal and linear near-surface water velocity from one GPU snapshot.
     /// No vessel loads are applied here. A hull referencing this provider drives its wave clock.
     /// </summary>
-    [DisallowMultipleComponent, RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+    [DisallowMultipleComponent]
     public sealed class FFTOcean_Script : StillWaterSurface
     {
         public const int Resolution = 256; // Must match SIZE/LOG_SIZE in the compute shader.
@@ -53,13 +53,10 @@ namespace USV.Simulation
 
         [Header("资源 / Assets")]
         public ComputeShader FFTComputeShader;
-        public Shader FFTWaterShader;
-        [Header("海面 / Surface")]
-        [InspectorName("显示尺寸 (m) / Surface Size")] public Vector2 surfaceSize = new Vector2(200f, 150f);
-        [InspectorName("网格格数 / Mesh Cells")] public Vector2Int meshCells = new Vector2Int(256, 192);
+        [Header("波浪数据 / Wave Data")]
         [Range(0f, 3f), InspectorName("起伏强度 / Wave Strength")] public float waveStrength = 0.6f;
         [Range(0f, 0.8f), InspectorName("水平挤压 / Choppiness")]
-        [Tooltip("海面数据查询第一版要求为 0；非零仍可显示，但查询明确返回未就绪。")]
+        [Tooltip("物理查询及 Crest 接入要求为 0；水平位移反求尚未实现。")]
         public float choppiness;
         [Header("造浪 / Waves")]
         [InspectorName("波谱方法 / Spectrum Model")] public SpectrumModel spectrumModel = SpectrumModel.Phillips;
@@ -72,16 +69,9 @@ namespace USV.Simulation
         [Min(0.1f), InspectorName("水深 (m) / Water Depth")] public float waterDepth = 10f;
         [Min(0.5f), InspectorName("最短波长 (m) / Minimum Wavelength")] public float minimumWavelength = 3f;
         [Range(0f, 2f), InspectorName("播放速度 / Playback Speed")] public float playbackSpeed = 1f;
-        [Tooltip("独立预览时自动播放；船体调用 PrepareSurfaceData 后改由物理时间驱动，忽略预览播放速度。")]
+        [Tooltip("独立运行时推进数据时钟；船体调用 PrepareSurfaceData 后改由物理时间驱动，忽略播放速度。")]
         [InspectorName("自动播放 / Automatic Playback")] public bool automaticPlayback = true;
         [InspectorName("随机种子 / Seed")] public int seed = 28;
-        [Header("显示 / Appearance")]
-        public Color waterColor = new Color(0.035f, 0.25f, 0.32f, 1f);
-        public Color crestColor = new Color(0.12f, 0.45f, 0.48f, 1f);
-        [Range(0f, 1f)] public float smoothness = 0.8f;
-        [Header("静水对照 / Still-water Baseline")]
-        [Tooltip("运行预览时仅隐藏这张平面的 Renderer，退出预览后恢复；不禁用静水数据源或更改船体受力。")]
-        public Renderer stillWaterRenderer;
         [Header("海面查询 / Surface Queries")]
         [Tooltip("每次更新一次性同步读取整份数据，逐点 Sample 只查 CPU 缓存。当前用于单艇前置验证，可能影响帧率。")]
         public bool enableSurfaceQueries = true;
@@ -91,9 +81,8 @@ namespace USV.Simulation
 
         public bool IsReady => runtimeCompute != null && displacement != null;
         public RenderTexture DisplacementTexture => displacement;
-        public RenderTexture HeightTexture => heightData; // GPU preview/debug data; not a vessel query API.
         public RenderTexture InitialSpectrumTexture => initial; // Read-only diagnostics, not a query API.
-        public float PreviewTime { get; private set; }
+        public float WaveTime { get; private set; }
         public int SpectrumBuildCount { get; private set; }
         public bool SurfaceDataReady { get; private set; }
         public float SurfaceDataTime { get; private set; }
@@ -106,12 +95,12 @@ namespace USV.Simulation
 
         /// <summary>
         /// Bind the last successful physical snapshot to a display material. Does not evaluate
-        /// waves, advance time or issue readbacks. Shader property names match the legacy display.
+        /// waves, advance time or issue readbacks. Crest consumes this exact displacement snapshot.
         /// </summary>
         public bool TryBindDisplacementSnapshot(Material material)
         {
             if (material == null || !isActiveAndEnabled || !IsReady || !SurfaceDataReady
-                || rebuildSpectrum || rebuildMesh || PreviewTime != SurfaceDataTime) return false;
+                || rebuildSpectrum || WaveTime != SurfaceDataTime) return false;
             material.SetTexture("_DisplacementTexture", displacement);
             material.SetVectorArray("_LayerScaleWeight", snapshotLayers);
             material.SetInt("_LayerCount", snapshotLayerCount);
@@ -122,12 +111,7 @@ namespace USV.Simulation
 
         private ComputeShader runtimeCompute;
         private ComputeBuffer spectrumBuffer, surfaceQueryBuffer;
-        private RenderTexture initial, spectrum, displacement, slope, heightData, velocitySpectrum;
-        private Mesh generatedMesh, originalMesh;
-        private Material generatedMaterial, originalMaterial;
-        private ShadowCastingMode originalShadowCasting;
-        private MeshFilter meshFilter;
-        private MeshRenderer meshRenderer;
+        private RenderTexture initial, spectrum, displacement, velocitySpectrum;
         private readonly SpectrumGpu[] parameters = new SpectrumGpu[8];
         private readonly Vector4[] layerData = new Vector4[4];
         private readonly Vector4[] snapshotLayers = new Vector4[4];
@@ -135,18 +119,16 @@ namespace USV.Simulation
         private int snapshotLayerCount;
         private float snapshotStrength, snapshotWaterLevel;
         private int initializeKernel, conjugateKernel, updateKernel, horizontalKernel, verticalKernel, assembleKernel;
-        private bool rebuildSpectrum = true, rebuildMesh = true, oldRendererEnabled, baselineHidden;
+        private bool rebuildSpectrum = true;
 
         private void OnValidate()
         {
-            surfaceSize = new Vector2(Mathf.Max(1f, surfaceSize.x), Mathf.Max(1f, surfaceSize.y));
-            meshCells = new Vector2Int(Mathf.Clamp(meshCells.x, 8, 512), Mathf.Clamp(meshCells.y, 8, 512));
             layerCount = Mathf.Clamp(layerCount, 1, 4);
             waterDepth = Mathf.Max(0.1f, waterDepth);
             minimumWavelength = Mathf.Max(0.5f, minimumWavelength);
             phillipsAmplitude = Mathf.Max(0f, phillipsAmplitude);
             phillipsShortWaveDamping = Mathf.Max(0f, phillipsShortWaveDamping);
-            rebuildSpectrum = rebuildMesh = true;
+            rebuildSpectrum = true;
             SurfaceDataReady = false;
         }
 
@@ -159,23 +141,13 @@ namespace USV.Simulation
         public bool Initialize()
         {
             ReleaseResources();
-            if (FFTComputeShader == null || FFTWaterShader == null || !SystemInfo.supportsComputeShaders)
+            if (FFTComputeShader == null || !SystemInfo.supportsComputeShaders)
             {
-                Debug.LogError("请指定计算和显示 Shader，且设备须支持 Compute Shader。 / Assign both shaders; compute support is required.", this);
-                return false;
-            }
-            if (!FFTWaterShader.isSupported)
-            {
-                Debug.LogError("海面 Shader 不受当前设备支持 / Ocean shader is unsupported.", this);
+                Debug.LogError("请指定 FFT Compute Shader，且设备须支持 Compute Shader。 / Assign the FFT compute shader; compute support is required.", this);
                 return false;
             }
             try
             {
-                meshFilter = GetComponent<MeshFilter>();
-                meshRenderer = GetComponent<MeshRenderer>();
-                originalMesh = meshFilter.sharedMesh;
-                originalMaterial = meshRenderer.sharedMaterial;
-                originalShadowCasting = meshRenderer.shadowCastingMode;
                 runtimeCompute = Instantiate(FFTComputeShader);
                 runtimeCompute.hideFlags = HideFlags.HideAndDontSave;
                 initializeKernel = runtimeCompute.FindKernel("CS_InitializeSpectrum");
@@ -188,24 +160,13 @@ namespace USV.Simulation
                 spectrum = CreateTexture("Time spectrum", RenderTextureFormat.ARGBFloat, 8);
                 velocitySpectrum = CreateTexture("Water velocity spectrum", RenderTextureFormat.ARGBFloat, 4);
                 displacement = CreateTexture("Displacement", RenderTextureFormat.ARGBHalf, 4);
-                slope = CreateTexture("Slope", RenderTextureFormat.RGHalf, 4);
-                heightData = CreateTexture("Preview height only", RenderTextureFormat.RFloat, 1, false);
                 spectrumBuffer = new ComputeBuffer(8, 9 * sizeof(float));
                 surfaceQueryBuffer = new ComputeBuffer(Resolution * Resolution * 4 * 2, 4 * sizeof(float));
-                generatedMaterial = new Material(FFTWaterShader) { name = "FFT Ocean URP (runtime)", hideFlags = HideFlags.HideAndDontSave };
-                meshRenderer.sharedMaterial = generatedMaterial;
-                meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
-                rebuildSpectrum = rebuildMesh = true;
-                PreviewTime = 0f;
+                rebuildSpectrum = true;
+                WaveTime = 0f;
                 SpectrumBuildCount = 0;
                 SurfaceDataReadbackCount = 0;
-                RenderAtTime(0f);
-                if (stillWaterRenderer != null && stillWaterRenderer != meshRenderer)
-                {
-                    oldRendererEnabled = stillWaterRenderer.enabled;
-                    stillWaterRenderer.enabled = false;
-                    baselineHidden = true;
-                }
+                EvaluateAtTime(0f);
                 return true;
             }
             catch (Exception error)
@@ -220,21 +181,20 @@ namespace USV.Simulation
         {
             if (!Application.isPlaying || !automaticPlayback || PhysicsDriven) return;
             if (!IsReady) return;
-            PreviewTime += Time.deltaTime * playbackSpeed;
-            RenderAtTime(PreviewTime);
+            WaveTime += Time.deltaTime * playbackSpeed;
+            EvaluateAtTime(WaveTime);
         }
 
         /// <summary>
-        /// Evaluate one explicit wave time (seconds). Rendering and optional queries use this snapshot.
+        /// Evaluate one explicit wave time (seconds). GPU displacement and queries use this snapshot.
         /// Velocity is per wave-time second; Playback Speed only scrubs the preview timeline.
         /// Physical preparation takes ownership of the clock; Update then stops advancing the preview.
         /// </summary>
-        public void RenderAtTime(float simulationTime)
+        public void EvaluateAtTime(float simulationTime)
         {
             if (!IsReady || float.IsNaN(simulationTime) || float.IsInfinity(simulationTime)) return;
             SurfaceDataReady = false;
-            PreviewTime = simulationTime;
-            if (rebuildMesh) BuildMesh();
+            WaveTime = simulationTime;
             if (rebuildSpectrum) BuildSpectrum();
             runtimeCompute.SetFloat("_FrameTime", simulationTime);
             runtimeCompute.SetVector("_WaveSharp", new Vector4(choppiness, choppiness, 0f, 0f));
@@ -250,23 +210,12 @@ namespace USV.Simulation
             runtimeCompute.Dispatch(verticalKernel, 1, Resolution, 1);
             runtimeCompute.SetTexture(assembleKernel, "_SpectrumTexture", spectrum);
             runtimeCompute.SetTexture(assembleKernel, "_DisplacementTexture", displacement);
-            runtimeCompute.SetTexture(assembleKernel, "_SlopeTexture", slope);
-            runtimeCompute.SetTexture(assembleKernel, "_BuoyancyData", heightData);
             runtimeCompute.SetTexture(assembleKernel, "_VelocitySpectrumTexture", velocitySpectrum);
             runtimeCompute.SetBuffer(assembleKernel, "_SurfaceQueryData", surfaceQueryBuffer);
             runtimeCompute.Dispatch(assembleKernel, Resolution / 8, Resolution / 8, 1);
 
             for (int i = 0; i < 4; i++)
                 layerData[i] = new Vector4(1f / GetLayer(i).patchLength, GetLayer(i).weight, 0f, 0f);
-            generatedMaterial.SetTexture("_DisplacementTexture", displacement);
-            generatedMaterial.SetTexture("_SlopeTexture", slope);
-            generatedMaterial.SetVectorArray("_LayerScaleWeight", layerData);
-            generatedMaterial.SetInt("_LayerCount", layerCount);
-            generatedMaterial.SetFloat("_WaveStrength", waveStrength);
-            generatedMaterial.SetFloat("_GridTexelSize", 1f / Resolution);
-            generatedMaterial.SetColor("_WaterColor", waterColor);
-            generatedMaterial.SetColor("_CrestColor", crestColor);
-            generatedMaterial.SetFloat("_Smoothness", smoothness);
             CaptureSurfaceData(simulationTime);
         }
 
@@ -283,10 +232,10 @@ namespace USV.Simulation
                 SurfaceDataError = "海面未启用、未初始化或时间无效 / Ocean is disabled, not initialized, or time is invalid.";
                 return false;
             }
-            if (SurfaceDataReady && simulationTime == SurfaceDataTime && !rebuildSpectrum && !rebuildMesh) return true;
+            if (SurfaceDataReady && simulationTime == SurfaceDataTime && !rebuildSpectrum) return true;
             try
             {
-                RenderAtTime(simulationTime);
+                EvaluateAtTime(simulationTime);
                 return SurfaceDataReady;
             }
             catch (Exception error)
@@ -337,7 +286,7 @@ namespace USV.Simulation
         public override bool TrySample(Vector3 worldPosition, float simulationTime, out WaterSample sample)
         {
             sample = default;
-            if (!isActiveAndEnabled || !SurfaceDataReady || rebuildSpectrum || rebuildMesh || !IsReady || simulationTime != SurfaceDataTime
+            if (!isActiveAndEnabled || !SurfaceDataReady || rebuildSpectrum || !IsReady || simulationTime != SurfaceDataTime
                 || !Finite(worldPosition.x) || !Finite(worldPosition.y) || !Finite(worldPosition.z)) return false;
             float height = 0f;
             Vector2 gradient = Vector2.zero;
@@ -446,39 +395,12 @@ namespace USV.Simulation
             rebuildSpectrum = false;
         }
 
-        private void BuildMesh()
-        {
-            int nx = meshCells.x, nz = meshCells.y;
-            var vertices = new Vector3[(nx + 1) * (nz + 1)];
-            var normals = new Vector3[vertices.Length];
-            var triangles = new int[nx * nz * 6];
-            for (int z = 0; z <= nz; z++)
-            for (int x = 0; x <= nx; x++)
-            {
-                int i = z * (nx + 1) + x;
-                vertices[i] = new Vector3(((float)x / nx - 0.5f) * surfaceSize.x, 0f, ((float)z / nz - 0.5f) * surfaceSize.y);
-                normals[i] = Vector3.up;
-                if (x == nx || z == nz) continue;
-                int t = (z * nx + x) * 6;
-                triangles[t] = i; triangles[t + 1] = i + nx + 1; triangles[t + 2] = i + 1;
-                triangles[t + 3] = i + 1; triangles[t + 4] = i + nx + 1; triangles[t + 5] = i + nx + 2;
-            }
-            DestroyOwned(generatedMesh);
-            generatedMesh = new Mesh { name = "FFT preview mesh (runtime)", indexFormat = IndexFormat.UInt32, hideFlags = HideFlags.HideAndDontSave };
-            generatedMesh.vertices = vertices;
-            generatedMesh.normals = normals;
-            generatedMesh.triangles = triangles;
-            generatedMesh.bounds = new Bounds(Vector3.zero, new Vector3(surfaceSize.x + 32f, 64f, surfaceSize.y + 32f));
-            meshFilter.sharedMesh = generatedMesh;
-            rebuildMesh = false;
-        }
-
-        private static RenderTexture CreateTexture(string label, RenderTextureFormat format, int slices, bool array = true)
+        private static RenderTexture CreateTexture(string label, RenderTextureFormat format, int slices)
         {
             var value = new RenderTexture(Resolution, Resolution, 0, format, RenderTextureReadWrite.Linear)
             {
-                name = "FFT " + label, dimension = array ? TextureDimension.Tex2DArray : TextureDimension.Tex2D,
-                volumeDepth = array ? slices : 1, enableRandomWrite = true, useMipMap = false,
+                name = "FFT " + label, dimension = TextureDimension.Tex2DArray,
+                volumeDepth = slices, enableRandomWrite = true, useMipMap = false,
                 filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave
             };
             if (!value.Create()) { DestroyOwned(value); throw new InvalidOperationException("无法创建海面纹理 / Cannot create ocean texture: " + label); }
@@ -493,21 +415,11 @@ namespace USV.Simulation
             SurfaceDataReady = false;
             SurfaceDataError = "海面尚未初始化 / Ocean is not initialized.";
             surfaceSnapshot = null;
-            if (baselineHidden && stillWaterRenderer != null) stillWaterRenderer.enabled = oldRendererEnabled;
-            baselineHidden = false;
-            if (meshFilter != null && meshFilter.sharedMesh == generatedMesh) meshFilter.sharedMesh = originalMesh;
-            if (meshRenderer != null && meshRenderer.sharedMaterial == generatedMaterial)
-            {
-                meshRenderer.sharedMaterial = originalMaterial;
-                meshRenderer.shadowCastingMode = originalShadowCasting;
-            }
-            foreach (var texture in new[] { initial, spectrum, displacement, slope, heightData, velocitySpectrum })
+            foreach (var texture in new[] { initial, spectrum, displacement, velocitySpectrum })
                 if (texture != null) { texture.Release(); DestroyOwned(texture); }
-            initial = spectrum = displacement = slope = heightData = velocitySpectrum = null;
+            initial = spectrum = displacement = velocitySpectrum = null;
             spectrumBuffer?.Release(); spectrumBuffer = null;
             surfaceQueryBuffer?.Release(); surfaceQueryBuffer = null;
-            DestroyOwned(generatedMesh); generatedMesh = null;
-            DestroyOwned(generatedMaterial); generatedMaterial = null;
             DestroyOwned(runtimeCompute); runtimeCompute = null;
         }
 

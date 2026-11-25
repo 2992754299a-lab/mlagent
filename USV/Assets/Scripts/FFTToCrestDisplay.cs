@@ -16,7 +16,6 @@ namespace USV.Simulation
         [InspectorName("位移输入 Shader / Input Shader")] public Shader inputShader;
         [Tooltip("仅在这个世界坐标区域注入 FFT，范围外 Crest 保持平静。第一版验收限定在区域内部。")]
         [InspectorName("输入覆盖尺寸 (m) / Input Size")] public Vector2 inputSize = new Vector2(1024f, 1024f);
-        [InspectorName("使用 Crest 显示 / Show Crest")] public bool showCrest = true;
 
         public bool SnapshotBound { get; private set; }
         public float BoundTime { get; private set; }
@@ -29,8 +28,7 @@ namespace USV.Simulation
         private Mesh inputMesh;
         private Material inputMaterial;
         private AnimatedWavesLodInput input;
-        private Renderer legacyRenderer;
-        private bool originalLegacyEnabled, initialized, initializePending;
+        private bool initialized, initializePending;
         private string pendingFault;
         private int activationFrame = -1;
 
@@ -55,15 +53,26 @@ namespace USV.Simulation
                 pendingFault = message + "\n" + stackTrace;
         }
 
+        private void Start()
+        {
+            if (water == null) return;
+            // Component.enabled and Surface.Enabled are separate switches. Older scenes
+            // can enable WaterRenderer while leaving its Surface module disabled.
+            // Order 100 runs before Crest's Start (200): configure all modules together
+            // so its initial mesh and color/depth passes use the same settings.
+            water.enabled = false;
+            ConfigureWater(water);
+            water.enabled = true;
+        }
+
         private void StopCrest(string reason)
         {
             Faulted = true;
             SnapshotBound = false;
             FirstCrestError = reason;
-            Status = "Crest 已故障停用，保留旧 FFT 显示 / Crest stopped after an error";
+            Status = "Crest 已故障停用；FFT 物理数据源保留 / Crest display stopped after an error";
             if (water != null) water.enabled = false;
             if (input != null) input.ForceRenderingOff = true;
-            if (legacyRenderer != null) legacyRenderer.enabled = originalLegacyEnabled;
             Debug.LogError(Status + "\nFirst error: " + reason, this);
         }
 
@@ -77,11 +86,10 @@ namespace USV.Simulation
                 if (shape.isActiveAndEnabled)
                 { Status = "请先关闭 Crest 自带造浪 / Disable Crest Shape FFT/Gerstner"; return; }
 
-            legacyRenderer = source.GetComponent<Renderer>();
-            originalLegacyEnabled = legacyRenderer != null && legacyRenderer.enabled;
-            // The editor setup starts Crest normally. Do not interrupt a valid native
-            // initialization here, and do not equate enabled with Start having completed.
-            if (!water.enabled) ConfigureWater(water);
+            // Start configures Crest before its native Start. Never retry a disabled
+            // renderer here: Crest may have disabled itself after validation failed.
+            if (!water.enabled)
+            { StopCrest("Crest Water Renderer is disabled after Start. Check its first validation error in the Console."); return; }
             inputMaterial = new Material(inputShader) { name = "USV FFT to Crest (runtime)", hideFlags = HideFlags.HideAndDontSave };
             inputMesh = new Mesh { name = "USV displacement input area", hideFlags = HideFlags.HideAndDontSave };
             inputMesh.vertices = new[] { new Vector3(-0.5f, 0, -0.5f), new Vector3(-0.5f, 0, 0.5f),
@@ -128,7 +136,6 @@ namespace USV.Simulation
             {
                 SnapshotBound = true;
                 BoundTime = source.SurfaceDataTime;
-                Status = showCrest ? "Crest 显示同源 FFT / Crest displays FFT snapshot" : "旧显示对照 / Legacy display";
                 var center = source.transform.position;
                 inputObject.transform.SetPositionAndRotation(new Vector3(center.x, source.SnapshotWaterLevel, center.z), Quaternion.identity);
                 inputObject.transform.localScale = new Vector3(inputSize.x, 1f, inputSize.y);
@@ -140,29 +147,28 @@ namespace USV.Simulation
                 input.MaximumDisplacementHorizontal = 0f;
             }
             input.ForceRenderingOff = !SnapshotBound;
-            RefreshDisplaySelection();
+            UpdateDisplayState();
         }
 
-        /// <summary>Only switches renderers; also usable from the Inspector while Play is paused.</summary>
-        public void RefreshDisplaySelection()
+        /// <summary>Keep Crest's lifecycle independent of FFT snapshot availability.</summary>
+        private void UpdateDisplayState()
         {
             if (!initialized || water == null || Faulted) return;
-            bool useCrest = SnapshotBound && showCrest;
-            if (water.enabled != useCrest)
+            // ForceRenderingOff withholds the wave input while a snapshot is unavailable.
+            // Disabling WaterRenderer here interrupts Start/rebuild and can leave no surface.
+            if (!water.enabled)
             {
-                if (useCrest) ConfigureWater(water);
-                water.enabled = useCrest;
-                activationFrame = useCrest ? Time.frameCount : -1;
+                StopCrest("Crest Water Renderer was disabled during initialization. Check its first validation error in the Console.");
+                return;
             }
-            bool visible = useCrest && CrestSurfaceReady;
-            if (legacyRenderer != null) legacyRenderer.enabled = originalLegacyEnabled && !visible;
-            if (useCrest && !visible && activationFrame < 0) activationFrame = Time.frameCount;
-            if (useCrest && !visible && Time.frameCount - activationFrame > 120)
-            { StopCrest("Crest did not produce an initialized surface within 120 frames."); return; }
+            bool visible = CrestSurfaceReady;
+            if (SnapshotBound && !visible && activationFrame < 0) activationFrame = Time.frameCount;
+            if (SnapshotBound && !visible && Time.frameCount - activationFrame > 120)
+            { StopCrest("Crest did not produce an initialized surface within 120 frames.\n" + water.SurfaceInitializationState); return; }
             if (SnapshotBound)
-                Status = !showCrest ? "旧显示对照 / Legacy display" : visible
+                Status = visible
                     ? "Crest 显示同源 FFT / Crest displays FFT snapshot"
-                    : "等待 Crest 完成 Start 初始化，旧显示保留 / Waiting for Crest initialization";
+                    : "等待 Crest 完成 Start 初始化 / Waiting for Crest initialization";
         }
 
         private void OnDisable()
@@ -170,7 +176,6 @@ namespace USV.Simulation
             Application.logMessageReceived -= CaptureCrestError;
             initializePending = false;
             SnapshotBound = false;
-            if (initialized && legacyRenderer != null) legacyRenderer.enabled = originalLegacyEnabled;
             if (water != null && Application.isPlaying) water.enabled = false;
             if (inputObject != null) inputObject.SetActive(false);
             Release(inputObject);

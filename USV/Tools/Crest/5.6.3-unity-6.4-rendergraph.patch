@@ -248,7 +248,7 @@
  }
 --- a/Runtime/Scripts/WaterRenderer.cs
 +++ b/Runtime/Scripts/WaterRenderer.cs
-@@ -375,6 +375,10 @@
+@@ -375,6 +375,13 @@
          //
  
          bool _Initialized;
@@ -256,10 +256,13 @@
 +        // USV integration diagnostic: an enabled component is not necessarily initialized.
 +        // CustomBehaviour defers initialization to Start on the first enable.
 +        public bool HasInitializedSurface => _Initialized && Surface.Root != null;
++        public string SurfaceInitializationState =>
++            $"RendererEnabled={enabled}; Initialized={_Initialized}; SurfaceEnabled={Surface._Enabled}; " +
++            $"SurfaceMesh={Surface.Root != null}; Graphics={SystemInfo.graphicsDeviceType}; NoGraphics={IsRunningWithoutGraphics}";
          internal bool Active => enabled && this == Instance;
  
  
-@@ -548,6 +552,13 @@
+@@ -548,6 +555,13 @@
  
              _IsFirstFrameSinceEnabled = true;
              _ViewCameraCached = Viewer;
@@ -273,7 +276,7 @@
  
              if (_Initialized)
              {
-@@ -709,6 +720,15 @@
+@@ -709,6 +723,15 @@
  
          private protected override void LateUpdate()
          {
