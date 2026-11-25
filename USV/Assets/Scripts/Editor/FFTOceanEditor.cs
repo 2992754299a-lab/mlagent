@@ -133,7 +133,7 @@ namespace USV.Simulation.Editor
             EditorSceneManager.MarkSceneDirty(scene); // Never save over user changes automatically.
             Selection.activeGameObject = go;
             EditorGUIUtility.PingObject(go);
-            Debug.Log("已添加 FFT_Ocean。点击 Play 看效果和查询数据，退出后恢复静水显示；船的物理尚未接浪。 / Ocean added; press Play.", go);
+            Debug.Log("已添加 FFT_Ocean。点击 Play 预览海面；将船体 Water Surface 指向此组件可接入船浪交互，退出后恢复静水显示。 / Ocean added; assign the hull Water Surface to this ocean for coupling.", go);
         }
 
         [MenuItem("USV/海洋预览 Ocean Preview/应用 Phillips 基线 Apply Phillips Baseline")]

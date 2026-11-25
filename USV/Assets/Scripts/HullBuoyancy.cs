@@ -8,7 +8,7 @@ namespace USV.Simulation
     /// <summary>
     /// 将碰撞盒并集或封闭船壳采样为小体积，用同一物理时刻的局部水面估算浸水和浮力。
     /// 保留原静水体积采样及竖直浮力；波浪下每个小格仍采用水平切片近似，适用于小幅缓波。
-    /// 不含波浪动压力、附加质量或精确船壳积分；水速供协调器的相对速度水阻使用。
+    /// 本组件不计算波浪动压力或精确船壳积分；水阻和可选附加惯性由 VesselDynamics 处理。
     /// </summary>
     [DisallowMultipleComponent, RequireComponent(typeof(Rigidbody))]
     public class HullBuoyancy : MonoBehaviour
@@ -26,13 +26,13 @@ namespace USV.Simulation
 
         // 当前采样近似得到的浸水体积，不是对真实浸水船壳做精确积分的结果。
         public float SubmergedVolume { get; private set; }
-        // 仅统计向上的浮力分量，不包含阻尼、推进、风或未来补充的波浪动力载荷。
+        // 仅统计向上的排水浮力，不包含水阻、推进、附加惯性或波浪动压力。
         public float BuoyancyNewtons { get; private set; }
         // 船根处局部水位到船壳包围盒最低点的距离，不是精确船底或整船动态水线。
         public float DraftEstimate { get; private set; }
         // 固定船壳的总体积采样估计，与当前水面高度无关；海浪变化不需要重建它。
         public float HullVolume => localCellVolume * samples.Count * VolumeScale;
-        // 有效体积采样单元数量；接入动态海面时可据此评估批量查询开销。
+        // 有效体积采样单元数量，用于评估浸水计算与逐点缓存查询的开销。
         public int SampleCount => samples.Count;
         public bool WaterDataReady { get; private set; }
         public string WaterDataError { get; private set; } = "";
@@ -112,7 +112,7 @@ namespace USV.Simulation
         /// <summary>
         /// 按当前模式重建固定船体的内部采样：碰撞盒模式对重叠体积去重，网格模式读取封闭船壳。
         /// 船壳几何、相对子物体变换或分辨率改变后需要重建；只排水的船体参与计算。
-        /// 【波浪接入】此处不是水面测深，波浪随时间变化不应触发逐帧重建船壳采样。
+        /// 采样结果在船体局部坐标中缓存；波浪变化只更新浸水状态，不重建船壳采样。
         /// </summary>
         /// <param name="reportErrors">是否输出几何和引用配置错误。</param>
         public bool RebuildSamples(bool reportErrors = true)
@@ -180,7 +180,7 @@ namespace USV.Simulation
         /// <summary>
         /// 将可读取的封闭船壳变换到船舶局部坐标，再沿 Z 方向与三角面求交，保留内部采样单元。
         /// 这是船壳内部/外部判定，不是向海面发射射线，也不是浸水网格表面积分。
-        /// 【波浪接入】刚性船壳下可以保留本方法；水下部分由 ApplyForces 使用动态水面数据判断。
+        /// 固定船壳采样供 CalculateBuoyancy 结合当前局部波面计算浸水比例。
         /// 小格子仅按中心点是否在船壳内保留，因此船壳边界仍有采样误差。
         /// </summary>
         private bool RebuildMeshSamples(bool reportErrors)
@@ -260,7 +260,7 @@ namespace USV.Simulation
 
         /// <summary>
         /// 报告船壳采样或配置错误，并返回重建失败。
-        /// 【波浪接入】异步水面数据暂未就绪应另设状态，不应当作船壳几何错误处理。
+        /// 水面数据错误由 WaterDataReady、WaterDataError 和 RejectWaterData 单独处理。
         /// </summary>
         private bool Fail(string message, bool reportErrors)
         {
@@ -270,7 +270,7 @@ namespace USV.Simulation
 
         /// <summary>
         /// 在固定物理时间步计算并施加受力。
-        /// 【波浪接入】同一步使用同一时刻的海面数据；海面渲染/异步查询与物理步的时序需统一。
+        /// 有协调器时由它统一更新，否则使用兼容入口；各采样点共用同一物理时刻的数据。
         /// </summary>
         private void FixedUpdate()
         {
@@ -282,8 +282,8 @@ namespace USV.Simulation
         /// <summary>
         /// 按小体积浸水比例求浮力和线性阻尼，合成力/力矩交给刚体积分。
         /// 本方法公开用于独立物理场景验证；不直接修改位姿，也不冻结六自由度。
-        /// 【当前边界】浸水比例和作用位置采用近似，尚无波浪动压力、附加质量或直接风载荷。
-        /// 波浪和静水共用同一入口；局部水位与近水面水速接入后仍是简化船浪响应。
+        /// 协调器启用时转交给它，包含其中可选的附加惯性；无协调器时只计算浮力和兼容水阻。
+        /// 浸水比例和作用位置采用近似，不包含波浪动压力或直接风载荷。
         /// </summary>
         public void ApplyForces()
         {
@@ -307,7 +307,7 @@ namespace USV.Simulation
 
         /// <summary>
         /// 浮力模块：只计算载荷和浸水样本，不直接施力；保留现有体积采样与近似浮力作用点。
-        /// 波浪接入后使用同一时刻的 Sample 数据；局部斜波面仍按水平切片近似，未实现动态压力。
+        /// 水位与水速读取同一物理时刻准备的快照；局部斜波面仍按水平切片近似，未实现动态压力。
         /// </summary>
         public VesselLoad CalculateBuoyancy(VesselState state, float simulationTime)
         {
@@ -322,8 +322,8 @@ namespace USV.Simulation
             if (!waterSurface.PrepareSurfaceData(simulationTime))
                 return RejectWaterData("海面数据未就绪 / Water data unavailable: " + waterSurface.SurfaceDataError);
 
-            // 【当前假设】重力沿世界 -Y，水密度均匀；静水浮力沿 +Y。
-            // 后续新增的风载荷和波浪动力载荷需明确与已有浮力/阻尼的分工，避免重复计入。
+            // 重力按世界 -Y 分量取值，水密度均匀；静水和波浪下的排水浮力均沿世界 +Y。
+            // 本模块只计算排水浮力；扩展载荷不得重复计入已有浮力和相对水速阻力。
             float gravity = Mathf.Max(0f, -Physics.gravity.y);
             float density = Mathf.Max(1f, waterSurface.density);
             float cellVolume = localCellVolume * VolumeScale;
@@ -381,8 +381,8 @@ namespace USV.Simulation
         /// <summary>
         /// 选中船时绘制部分采样点：点位置在水上为黄色、水下为青色，红点是重心而不是浮心。
         /// 颜色只表示采样中心的位置，不表示整个小格已完全出水或浸没；绘制不参与受力。
-        /// 【波浪接入】使用与物理一致的缓存数据；编辑器模式的数据可用性需另行处理，
-        /// 避免 Gizmos 的多次绘制反复发起昂贵查询或覆盖物理查询。
+        /// 只读取水面 QueryTime 对应的已有快照，不准备数据或发起 GPU 读回。
+        /// FFT 未初始化或数据不可用时绘制灰点，编辑器绘制不覆盖物理数据。
         /// </summary>
         private void OnDrawGizmosSelected()
         {

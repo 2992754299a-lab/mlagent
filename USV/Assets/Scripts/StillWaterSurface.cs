@@ -45,9 +45,9 @@ namespace USV.Simulation
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         /// <summary>
-        /// 统一物理查询接口。波浪适配器覆盖 Sample，使用传入的 simulationTime。
+        /// 统一物理查询接口。FFT 实现覆盖本方法，读取与传入 simulationTime 一致的已准备快照。
         /// 静水仍调用原高度/速度接口，兼容已有数据源；波浪几何裁剪、动压力和异步缓存需另行实现。
-        /// 同一物理步所有模块使用同一个时刻，海面显示也应与该数据源保持一致。
+        /// 同一物理步所有模块使用同一个时刻；FFT 海面显示与物理查询使用同一数据源。
         /// </summary>
         public virtual WaterSample Sample(Vector3 worldPosition, float simulationTime) =>
             new WaterSample(GetHeight(worldPosition), GetVelocity(worldPosition), Vector3.up);
@@ -55,8 +55,8 @@ namespace USV.Simulation
         /// <summary>获取指定位置的水面世界坐标 Y；当前所有位置都返回同一个静水位。</summary>
         /// <param name="worldPosition">世界坐标查询点；静水实现暂不使用其位置差异。</param>
         /// <remarks>
-        /// 【当前假设】水面水平且不随时间变化，直接返回本对象的世界坐标 Y。
-        /// 【波浪接入】改为按水平位置和统一物理时间查询波面高度，并处理结果是否就绪。
+        /// 静水实现直接返回本对象的世界坐标 Y；FFT 覆盖此接口，从同一时刻快照按水平位置查询。
+        /// 受力计算和调试绘制通过 TrySample 检查就绪状态，未就绪时不退回静水位。
         /// 若海洋系统采用异步查询，应先批量提交并缓存结果，再供船体受力和 Gizmos 读取；
         /// 不应在本方法被逐点调用时反复提交同一查询，也不应以静水位掩盖未就绪的数据。
         /// </remarks>
@@ -64,9 +64,9 @@ namespace USV.Simulation
 
         /// <summary>获取用于相对速度阻尼的水体速度；当前静水条件下返回零。</summary>
         /// <remarks>
-        /// 【波浪接入】提供与高度查询一致时刻的局部水体运动速度，按需要结合波浪和海流。
-        /// 水体运动速度不是波峰传播速度；若以海面速度近似水下速度，应明确这一近似。
-        /// 同步检查 VesselDynamics.CalculateResistance 中的相对速度、阻尼参数与查询缓存策略。
+        /// FFT 水速与高度读取同一时刻快照，水阻使用船体采样点速度减去水体速度。
+        /// FFT 当前采用平均水面处的线性水体速度，不是波峰传播速度，也不随查询深度衰减。
+        /// 海流尚未接入；波浪与海流的组合水速仍需另行处理。
         /// </remarks>
         public virtual Vector3 GetVelocity(Vector3 worldPosition) => Vector3.zero;
     }

@@ -358,7 +358,7 @@ namespace USV.Simulation
         public void ApplyForces(float deltaTime, float simulationTime)
         {
             ResolveComponents();
-            TotalLoad = BuoyancyLoad = ResistanceLoad = PropulsionLoad = EnvironmentLoad = default;
+            TotalLoad = BuoyancyLoad = ResistanceLoad = PropulsionLoad = EnvironmentLoad = AddedMassLoad = default;
             if (!isActiveAndEnabled || body == null || body.isKinematic || deltaTime <= 0f) return;
             var state = new VesselState(body);
             Vector3 localVelocity = Quaternion.Inverse(state.Rotation) * state.Velocity;
@@ -366,9 +366,17 @@ namespace USV.Simulation
             LateralSpeed = localVelocity.x;
             HorizontalSpeed = new Vector2(state.Velocity.x, state.Velocity.z).magnitude;
             YawRateDegrees = (Quaternion.Inverse(state.Rotation) * state.AngularVelocity).y * Mathf.Rad2Deg;
+            Vector3 forward = state.Rotation * Vector3.forward;
+            HeadingDegrees = Mathf.Repeat(Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg, 360f);
 
             BuoyancyLoad = hull.CalculateBuoyancy(state, simulationTime);
-            if (!hull.WaterDataReady) return; // 不使用旧快照或局部失败后留下的浸水数据。
+            if (!hull.WaterDataReady)
+            {
+                ResetControllers();
+                ControlStatus = "等待有效水面数据 / Waiting for water data";
+                return;
+            }
+            UpdateControl(state, deltaTime, new Vector2(forward.x, forward.z).sqrMagnitude > 0.0001f);
             ResistanceLoad = CalculateResistance(state, hull.WetSamples, resistance.linear, resistance.quadratic, resistance.useWaterVelocity);
             PropulsionLoad = CalculatePropulsion(state, deltaTime);
             EnvironmentLoad = CalculateEnvironment(state, simulationTime, deltaTime);
@@ -376,11 +384,195 @@ namespace USV.Simulation
             total.Add(ResistanceLoad);
             total.Add(PropulsionLoad);
             total.Add(EnvironmentLoad);
+            AddedMassLoad = CalculateAddedMass(state, total);
+            total.Add(AddedMassLoad);
             TotalLoad = total;
-            // 引擎自行加入重力；此处只施加各模块载荷，不再补一遍重力或整套科氏项。
+            // 附加惯性求解已考虑引擎重力的加速度，但未把重力本身再加入脚本载荷。
             body.AddForce(total.Force, ForceMode.Force);
             body.AddTorque(total.Torque, ForceMode.Force);
         }
+
+        private void UpdateControl(VesselState state, float dt, bool validHeading)
+        {
+            if (inputSource != previousInputSource || autopilot.mode != previousAutopilotMode)
+            {
+                ResetControllers();
+                routeInitialized = false;
+                previousInputSource = inputSource;
+                previousAutopilotMode = autopilot.mode;
+            }
+            if (inputSource != InputSource.Autopilot)
+            {
+                ControlStatus = "手动控制 / Manual";
+                return;
+            }
+            if (!validHeading)
+            {
+                ResetControllers();
+                SetCommand(0f, 0f);
+                ControlStatus = "船头投影过小，暂停自动控制 / Heading unavailable";
+                return;
+            }
+
+            if (!controllerInitialized)
+            {
+                previousSpeed = ForwardSpeed;
+                previousHeading = HeadingDegrees;
+                DesiredHeadingDegrees = HeadingDegrees;
+                controllerInitialized = true;
+            }
+            float desiredSpeed = autopilot.targetSpeed;
+            float desiredHeading = autopilot.targetHeading;
+            if (autopilot.mode == AutopilotMode.Waypoints)
+            {
+                if (!TryGetRouteTarget(state.Position, out desiredHeading, out desiredSpeed))
+                {
+                    ResetControllers();
+                    SetCommand(0f, 0f);
+                    return;
+                }
+                ControlStatus = RouteCompleted ? "路径完成，减速停车 / Route complete, stopping"
+                    : "航点跟踪 / Following waypoints";
+            }
+            else ControlStatus = "定速定向 / Holding speed and heading";
+
+            if (!Finite(desiredSpeed) || desiredSpeed < 0f || !Finite(desiredHeading))
+            {
+                ResetControllers();
+                SetCommand(0f, 0f);
+                ControlStatus = "自动控制目标无效 / Invalid control target";
+                return;
+            }
+            DesiredHeadingDegrees = Mathf.Repeat(desiredHeading, 360f);
+            HeadingErrorDegrees = Mathf.DeltaAngle(HeadingDegrees, DesiredHeadingDegrees);
+            // 大角度转弯先降速；90°以上先原地调整，目标为零时仍允许反推制动。
+            DesiredForwardSpeed = desiredSpeed * Mathf.Clamp01(Mathf.Cos(HeadingErrorDegrees * Mathf.Deg2Rad));
+            bool allowIntegral = hull.SubmergedVolume > 0f;
+            float drive = speedController.Step(DesiredForwardSpeed - ForwardSpeed,
+                (ForwardSpeed - previousSpeed) / dt, dt, autopilot.speedPid, autopilot.derivativeFilterTime, allowIntegral);
+            float turn = headingController.Step(HeadingErrorDegrees * Mathf.Deg2Rad,
+                Mathf.DeltaAngle(previousHeading, HeadingDegrees) * Mathf.Deg2Rad / dt,
+                dt, autopilot.headingPid, autopilot.derivativeFilterTime, allowIntegral);
+            previousSpeed = ForwardSpeed;
+            previousHeading = HeadingDegrees;
+            SetCommand(drive, turn);
+        }
+
+        /// <summary>水平面线段前视引导；偏离线段时前视点引导回线，而非只始终朝向末端。</summary>
+        private bool TryGetRouteTarget(Vector3 position, out float heading, out float speed)
+        {
+            heading = DesiredHeadingDegrees;
+            speed = 0f;
+            var points = autopilot.waypoints;
+            if (points == null || points.Length == 0)
+            {
+                ControlStatus = "没有航点 / No waypoints";
+                return false;
+            }
+            position.y = 0f;
+            if (!routeInitialized)
+            {
+                routeStart = position;
+                WaypointIndex = 0;
+                RouteCompleted = false;
+                routeInitialized = true;
+            }
+            if (RouteCompleted) return true;
+            float radius = Mathf.Max(0.1f, autopilot.arrivalRadius);
+            while (WaypointIndex < points.Length)
+            {
+                Vector3 end = points[WaypointIndex];
+                Vector3 start = WaypointIndex == 0 ? routeStart : points[WaypointIndex - 1];
+                if (!Finite(end) || !Finite(start))
+                {
+                    ControlStatus = "航点坐标无效 / Invalid waypoint";
+                    return false;
+                }
+                start.y = end.y = 0f;
+                Vector3 segment = end - start;
+                float length = segment.magnitude;
+                Vector3 direction = length > 0.0001f ? segment / length : Vector3.zero;
+                float along = Vector3.Dot(position - start, direction);
+                CrossTrackError = length > 0.0001f
+                    ? (position - start - along * direction).magnitude : (position - end).magnitude;
+                DistanceToWaypoint = (end - position).magnitude;
+                if (DistanceToWaypoint <= radius || length <= 0.0001f || (along >= length && CrossTrackError <= radius))
+                {
+                    WaypointIndex++;
+                    continue;
+                }
+                Vector3 lookAt = start + direction * Mathf.Clamp(along + Mathf.Max(0.1f, autopilot.lookAhead), 0f, length);
+                Vector3 bearing = lookAt - position;
+                if (bearing.sqrMagnitude < 0.0001f) bearing = end - position;
+                heading = Mathf.Atan2(bearing.x, bearing.z) * Mathf.Rad2Deg;
+                speed = autopilot.targetSpeed;
+                if (WaypointIndex == points.Length - 1)
+                    speed *= Mathf.Clamp01(DistanceToWaypoint / Mathf.Max(radius, autopilot.slowdownDistance));
+                return true;
+            }
+            RouteCompleted = true;
+            DistanceToWaypoint = 0f;
+            return true; // 后续保持末次航向、目标速度为零；不是位置保持。
+        }
+
+        private VesselLoad CalculateAddedMass(VesselState state, VesselLoad external)
+        {
+            AddedMassError = null;
+            if (!addedMass.enabled || hull.SubmergedVolume <= 0f) return default;
+            Vector3 mass = body.mass * Nonnegative(addedMass.massRatios);
+            // 自动惯量可能有旋转主轴，不能把 inertiaTensor 的 XYZ 直接当成船体 XYZ。
+            Vector3 inertia = body.inertiaTensor;
+            Quaternion axes = body.inertiaTensorRotation;
+            Vector3 diagonal = new Vector3(InertiaMultiply(inertia, axes, Vector3.right).x,
+                InertiaMultiply(inertia, axes, Vector3.up).y, InertiaMultiply(inertia, axes, Vector3.forward).z);
+            Vector3 angular = Vector3.Scale(diagonal, Nonnegative(addedMass.inertiaRatios));
+            if (TryCalculateAddedMassCorrection(state, external, body.mass, inertia, axes,
+                mass, angular, body.useGravity ? Physics.gravity : Vector3.zero, out var correction)) return correction;
+            AddedMassError = "附加惯性求解失败，请检查质量和惯量 / Invalid mass or inertia for added inertia.";
+            return default;
+        }
+
+        /// <summary>
+        /// 常量、重心处、船体轴对角的附加惯性近似。求解本步加速度后施加等效修正，不反馈上一帧加速度。
+        /// 包含附加惯性的旋转坐标/科氏项；保留 Unity 自身刚体积分，不另抄一套刚体科氏项。
+        /// 使用静止平均水体参考，不包含波浪水体加速度激励、频率相关辐射记忆、入水冲击及碰撞冲量修正。
+        /// 小波浪、近正常吃水适用；完全离水时由调用处关闭，不是完整出入水模型。
+        /// </summary>
+        public static bool TryCalculateAddedMassCorrection(VesselState state, VesselLoad external,
+            float bodyMass, Vector3 principalInertia, Quaternion inertiaRotation,
+            Vector3 addedLinearMass, Vector3 addedAngularInertia, Vector3 gravity, out VesselLoad correction)
+        {
+            correction = default;
+            if (!Finite(bodyMass) || bodyMass <= 0f || !Finite(principalInertia) ||
+                principalInertia.x <= 0f || principalInertia.y <= 0f || principalInertia.z <= 0f ||
+                !Finite(addedLinearMass) || !Finite(addedAngularInertia)) return false;
+            Vector3 a = Nonnegative(addedLinearMass), b = Nonnegative(addedAngularInertia);
+            if (a.sqrMagnitude == 0f && b.sqrMagnitude == 0f) return true;
+            Quaternion toLocal = Quaternion.Inverse(state.Rotation);
+            Vector3 velocity = toLocal * state.Velocity, omega = toLocal * state.AngularVelocity;
+            Vector3 momentum = Vector3.Scale(a, velocity);
+            Vector3 forceCoupling = Vector3.Scale(a, Vector3.Cross(omega, velocity)) - Vector3.Cross(omega, momentum);
+            Vector3 acceleration = Divide(toLocal * (external.Force + bodyMass * gravity) + forceCoupling,
+                Vector3.one * bodyMass + a);
+            Vector3 torqueCoupling = -Vector3.Cross(omega, Vector3.Scale(b, omega)) - Vector3.Cross(velocity, momentum);
+            Vector3 c0 = InertiaMultiply(principalInertia, inertiaRotation, Vector3.right) + Vector3.right * b.x;
+            Vector3 c1 = InertiaMultiply(principalInertia, inertiaRotation, Vector3.up) + Vector3.up * b.y;
+            Vector3 c2 = InertiaMultiply(principalInertia, inertiaRotation, Vector3.forward) + Vector3.forward * b.z;
+            Vector3 rhs = toLocal * external.Torque + torqueCoupling;
+            float determinant = Vector3.Dot(c0, Vector3.Cross(c1, c2));
+            if (!Finite(determinant) || determinant <= 0f) return false;
+            Vector3 angularAcceleration = new Vector3(Vector3.Dot(rhs, Vector3.Cross(c1, c2)),
+                Vector3.Dot(rhs, Vector3.Cross(c2, c0)), Vector3.Dot(rhs, Vector3.Cross(c0, c1))) / determinant;
+            correction.Force = state.Rotation * (forceCoupling - Vector3.Scale(a, acceleration));
+            correction.Torque = state.Rotation * (torqueCoupling - Vector3.Scale(b, angularAcceleration));
+            return Finite(correction.Force) && Finite(correction.Torque);
+        }
+
+        private static Vector3 InertiaMultiply(Vector3 principal, Quaternion axes, Vector3 value) =>
+            axes * Vector3.Scale(principal, Quaternion.Inverse(axes) * value);
+
+        private static Vector3 Divide(Vector3 value, Vector3 divisor) =>
+            new Vector3(value.x / divisor.x, value.y / divisor.y, value.z / divisor.z);
 
         /// <summary>
         /// 水阻模块。共享浸水采样；按船体局部各方向计算阻力，再转回世界坐标。
@@ -443,7 +635,9 @@ namespace USV.Simulation
         }
 
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+        private static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
+        private static float Nonnegative(float value) => Finite(value) ? Mathf.Max(0f, value) : 0f;
         private static Vector3 Nonnegative(Vector3 value) => new Vector3(
-            Mathf.Max(0f, value.x), Mathf.Max(0f, value.y), Mathf.Max(0f, value.z));
+            Nonnegative(value.x), Nonnegative(value.y), Nonnegative(value.z));
     }
 }
