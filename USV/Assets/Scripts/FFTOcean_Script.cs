@@ -100,7 +100,25 @@ namespace USV.Simulation
         public int SurfaceDataReadbackCount { get; private set; }
         public double SurfaceDataReadbackMilliseconds { get; private set; }
         public bool PhysicsDriven { get; private set; }
+        public float SnapshotWaterLevel => snapshotWaterLevel;
+        public float SnapshotDisplacementBound { get; private set; }
         public override float QueryTime => SurfaceDataTime;
+
+        /// <summary>
+        /// Bind the last successful physical snapshot to a display material. Does not evaluate
+        /// waves, advance time or issue readbacks. Shader property names match the legacy display.
+        /// </summary>
+        public bool TryBindDisplacementSnapshot(Material material)
+        {
+            if (material == null || !isActiveAndEnabled || !IsReady || !SurfaceDataReady
+                || rebuildSpectrum || rebuildMesh || PreviewTime != SurfaceDataTime) return false;
+            material.SetTexture("_DisplacementTexture", displacement);
+            material.SetVectorArray("_LayerScaleWeight", snapshotLayers);
+            material.SetInt("_LayerCount", snapshotLayerCount);
+            material.SetFloat("_WaveStrength", snapshotStrength);
+            material.SetFloat("_GridTexelSize", 1f / Resolution);
+            return true;
+        }
 
         private ComputeShader runtimeCompute;
         private ComputeBuffer spectrumBuffer, surfaceQueryBuffer;
@@ -291,16 +309,21 @@ namespace USV.Simulation
             surfaceQueryBuffer.GetData(surfaceSnapshot, 0, 0, count);
             SurfaceDataReadbackMilliseconds = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             SurfaceDataReadbackCount++;
+            float maximumLayerHeight = 0f;
             for (int i = 0; i < count; i++)
             {
                 Vector4 value = surfaceSnapshot[i];
                 if (!Finite(value.x) || !Finite(value.y) || !Finite(value.z))
                 { SurfaceDataError = "GPU 波浪数据含非有限数值 / Non-finite GPU wave data."; return; }
+                if ((i & 1) == 0) maximumLayerHeight = Mathf.Max(maximumLayerHeight, Mathf.Abs(value.x));
             }
             snapshotLayerCount = layerCount;
             Array.Copy(layerData, snapshotLayers, 4);
             snapshotStrength = waveStrength;
             snapshotWaterLevel = transform.position.y;
+            float absoluteWeights = 0f;
+            for (int i = 0; i < snapshotLayerCount; i++) absoluteWeights += Mathf.Abs(snapshotLayers[i].y);
+            SnapshotDisplacementBound = maximumLayerHeight * absoluteWeights * Mathf.Abs(snapshotStrength);
             SurfaceDataTime = simulationTime;
             SurfaceDataError = "";
             SurfaceDataReady = true;

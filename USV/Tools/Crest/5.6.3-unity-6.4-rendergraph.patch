@@ -246,6 +246,49 @@
          }
      }
  }
+--- a/Runtime/Scripts/WaterRenderer.cs
++++ b/Runtime/Scripts/WaterRenderer.cs
+@@ -375,6 +375,10 @@
+         //
+ 
+         bool _Initialized;
++
++        // USV integration diagnostic: an enabled component is not necessarily initialized.
++        // CustomBehaviour defers initialization to Start on the first enable.
++        public bool HasInitializedSurface => _Initialized && Surface.Root != null;
+         internal bool Active => enabled && this == Instance;
+ 
+ 
+@@ -548,6 +552,13 @@
+ 
+             _IsFirstFrameSinceEnabled = true;
+             _ViewCameraCached = Viewer;
++
++            // Recover a cached initialization whose generated surface was destroyed (eg a
++            // previous Surface toggle or editor reload). Enable alone does not rebuild it.
++            if (_Initialized && Surface._Enabled && Surface.Root == null)
++            {
++                Destroy();
++            }
+ 
+             if (_Initialized)
+             {
+@@ -709,6 +720,15 @@
+ 
+         private protected override void LateUpdate()
+         {
++            // Enabling this component mid-frame can schedule LateUpdate before Start.
++            // Do not run simulations or touch the surface until Initialize completed.
++            if (!_Initialized) return;
++            if (Surface._Enabled && Surface.Root == null)
++            {
++                Debug.LogError("Crest: initialized surface mesh is missing. Water Renderer has been disabled; reinitialize it before retrying.", this);
++                enabled = false;
++                return;
++            }
+ #if CREST_DEBUG
+ #if UNITY_EDITOR
+             if (_SkipForTesting)
 --- a/Runtime/Scripts/Utility/Shared/Rendering/RenderGraphUtility.cs
 +++ b/Runtime/Scripts/Utility/Shared/Rendering/RenderGraphUtility.cs
 @@ -63,10 +63,16 @@
