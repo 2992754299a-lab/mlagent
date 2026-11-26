@@ -147,6 +147,11 @@ namespace USV.Simulation
                 input.MaximumDisplacementHorizontal = 0f;
             }
             input.ForceRenderingOff = !SnapshotBound;
+            // Appearance consumes the existing snapshot and never advances its wave clock.
+            Shader.SetGlobalFloat("_USVWaveTime", BoundTime);
+            Shader.SetGlobalFloat("_USVWaveBound", source.SnapshotDisplacementBound);
+            Shader.SetGlobalFloat("_USVSeaLevel", source.SnapshotWaterLevel);
+            Shader.SetGlobalFloat("_USVReflectionAvailable", water.Reflections.Enabled ? 1f : 0f);
             UpdateDisplayState();
         }
 
@@ -174,6 +179,7 @@ namespace USV.Simulation
         private void OnDisable()
         {
             Application.logMessageReceived -= CaptureCrestError;
+            Shader.SetGlobalFloat("_USVReflectionAvailable", 0f);
             initializePending = false;
             SnapshotBound = false;
             if (water != null && Application.isPlaying) water.enabled = false;
@@ -194,8 +200,8 @@ namespace USV.Simulation
             renderer.DynamicWavesLod.Enabled = false;
             renderer.FlowLod.Enabled = false;
             renderer.LevelLod.Enabled = false;
-            renderer.Underwater.Enabled = false;
-            renderer.Meniscus.Enabled = false;
+            // Underwater, meniscus, reflections and other appearance settings are owned
+            // by Crest's Inspector or the selected appearance profile, not this bridge.
             renderer.WriteToColorTexture = true;
             renderer.WriteToDepthTexture = true;
         }

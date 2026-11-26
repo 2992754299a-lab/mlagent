@@ -1,0 +1,50 @@
+Boat Attack appearance on the existing Crest / FFT surface
+========================================================
+Source pin and original texture hashes: Assets/Art/BoatAttack/SOURCE.json
+
+Open Assets/Scenes/SampleScene.unity in the original USV project.
+USV > Boat Attack 外观 > 1 应用外观 Apply Appearance configures the existing
+WaterRenderer, clear-island sun/sky, adapted color grade and one global volume.
+This menu is idempotent. It preserves the existing material asset if edited.
+
+Acceptance is performed by the user in Unity Play mode:
+1. Use menu 2 几何验收 Geometry Only. Check Snapshot Bound and Crest Surface Ready,
+   then compare the FFT query gizmo with the surface, with unchanged vessel draft.
+2. Use menu 3 完整外观 Full Appearance. Check water color, underwater hull silhouette,
+   detail normals and that above-water hull pixels do not smear into refraction.
+3. Check the vessel and sky in planar reflections; compare reflections enabled/off
+   in Crest's Reflections panel, using the same camera, sea state and pose.
+4. Visual Foam Strength defaults to zero. Optional foam is a shading mask only,
+   never a second displacement source and never a vessel load.
+
+Geometry: Crest 5.6.3 native Vertex_float, including LOD snapping, transitions and
+one displacement application. The existing FFTToCrest input shader is unchanged.
+Base normals sample the same Crest displacement cascades; fine normals are visual.
+Wave-related shading time uses the existing physical FFT snapshot time.
+Refraction and shore color use the current scene's URP opaque/depth textures;
+the old island depth map, shore elevation and WaterFX displacement are not used.
+Without opaque seabed geometry, open-water depth uses the visibility fallback.
+
+Current profile limits:
+- Validate inside the FFT input coverage rectangle (currently 1024 x 1024 metres).
+- Keep Choppiness = 0, as required by the existing physical query implementation.
+- Underwater fog, meniscus and water motion vectors are not part of this port.
+- Crest depth/foam/shadow simulations are disabled for this profile because the
+  custom shader uses URP depth/shadows and its own optional visual foam.
+- Dynamic waves, flow and water-level changes remain disabled for physical consistency.
+- Planar reflections render only the above-water side, at 512 pixels initially.
+- The color grade uses ACES, exposure 0, contrast 10 and saturation 10. Original
+  creative tint components were removed after editor comparison showed a red cast.
+  No depth-of-field blur or new boat controller is installed.
+
+Previous Assets/Settings/CrestFFT_Water.mat is retained for acceptance comparison.
+No FFT spectrum, force, drag, propulsion, added-mass or control code is changed.
+No Unity Play run or Git commit is performed by the implementation tools.
+
+Lighting fix: the PC renderer uses Forward+. The surface shader must declare
+_CLUSTER_LIGHT_LOOP; otherwise GetMainLight reads omitted per-object LightData
+and can suppress sunlight. Verify Shaders now checks the keyword and compiles
+8 Forward / Forward+ variant sets, including clustered reflection-probe atlas.
+The Crest package patch also retains URP global textures for the lit surface pass.
+Editor mode previews material/lighting only; FFT is initialized only in Play.
+This is intentional: no hidden edit-time FFT generation or physics clock was added.

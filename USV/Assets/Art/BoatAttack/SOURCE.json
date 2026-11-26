@@ -1,0 +1,26 @@
+{
+  "repository": "https://github.com/Unity-Technologies/BoatAttack",
+  "commit": "6acf5f773a440030489cb5e2b3c009fb5fe1e8ce",
+  "resources": [
+    {
+      "source": "Packages/com.verasl.water-system/Textures/WaterSurface_single.tif",
+      "sha256": "0dd0126e4a3a9a12c5f6c628382bd55096bf728ec52d5850ca576f735579af9e",
+      "bytes": 655032
+    },
+    {
+      "source": "Packages/com.verasl.water-system/Textures/WaterFoam.png",
+      "sha256": "9c5959b764f76c1e2902379fca6fee38ece9099a1db7a9f114bd0335fe5f3d18",
+      "bytes": 8817033
+    },
+    {
+      "source": "Packages/com.verasl.water-system/Textures/DefaultFoamRamp.tif",
+      "sha256": "b1b58516b473adfb69f27d68a89abc3340fe95de7bc1cab817c271f448597402",
+      "bytes": 22616
+    }
+  ],
+  "appearance_source": "Assets/Data/WaterSurfaceData.asset",
+  "visibility_metres": 9,
+  "sky_source": "Assets/Shaders/Skybox-Procedural-Universal.shader",
+  "grade_source": "Assets/Objects/Levels/Island/ClearSky/Island_Post_Clear.asset",
+  "geometry": "Crest native vertex path + existing FFT input; no Boat Attack displacement"
+}

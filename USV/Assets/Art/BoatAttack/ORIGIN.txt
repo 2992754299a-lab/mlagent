@@ -1,0 +1,22 @@
+Boat Attack appearance port
+Upstream: Unity-Technologies/BoatAttack
+Commit: 6acf5f773a440030489cb5e2b3c009fb5fe1e8ce
+
+Surface detail and foam textures retain original upstream pixel data.
+Texture importer GUIDs are new; detail mip bias is reset to zero.
+BoatAttack_Ramp.png is generated in Unity by the editor setup from the original
+WaterSurfaceData color keys and default foam ramp, using Water.cs 128x4 layout.
+The procedural sky shader keeps its MIT header; its name, explicit XYZ swizzle and Mie pow-domain clamps are adapted.
+Water shading ports absorption/scattering ramps, two-scale packed surface detail,
+height-dependent backlighting, Fresnel/refraction and optional visual foam.
+Current URP scene depth and Crest reflection arrays replace the original render buffers.
+No Gerstner, shoreline elevation, WaterFX displacement or Boat Attack physics is imported.
+The clear-island grade is adapted to this scene: contrast 10, saturation 10, exposure 0
+and ACES. Its creative shadow/highlight tint and white balance are omitted after
+editor comparison showed a red cast on this scene. The original profile is not imported.
+Reflections use Crest planar arrays with URP Forward/Forward+ probe and sky fallback,
+without experimental SSR. Forward+ variants preserve main-light attenuation and
+use the clustered reflection-probe bindings instead of legacy per-object cubemaps.
+The Crest RenderGraph surface pass declares its global-texture dependencies; the
+local package fix is included in Tools/Crest/5.6.3-unity-6.4-rendergraph.patch.
+See SOURCE.json for exact upstream and binary hashes.

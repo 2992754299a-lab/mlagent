@@ -26,7 +26,7 @@ RenderSettings:
   m_AmbientIntensity: 1
   m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 2100000, guid: 9dbeaf053c6fb4c2f93b45a9995c408e, type: 2}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 736aa98f7103e2b4088adaac052f1be8, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -37,7 +37,7 @@ RenderSettings:
   m_ReflectionBounces: 1
   m_ReflectionIntensity: 1
   m_CustomReflection: {fileID: 0}
-  m_Sun: {fileID: 0}
+  m_Sun: {fileID: 410087040}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &3
 LightmapSettings:
@@ -288,8 +288,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_RenderShadows: 1
-  m_RequiresDepthTextureOption: 2
-  m_RequiresOpaqueTextureOption: 2
+  m_RequiresDepthTextureOption: 1
+  m_RequiresOpaqueTextureOption: 1
   m_CameraType: 0
   m_Cameras: []
   m_RendererIndex: -1
@@ -347,8 +347,8 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_Intensity: 2
+  m_Color: {r: 0.9339623, g: 0.8468677, b: 0.6828498, a: 1}
+  m_Intensity: 4
   m_Range: 10
   m_SpotAngle: 30
   m_InnerSpotAngle: 21.80208
@@ -392,7 +392,7 @@ Light:
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
   m_ColorTemperature: 5000
-  m_UseColorTemperature: 1
+  m_UseColorTemperature: 0
   m_BoundingSphereOverride: {x: 0, y: 0, z: 0, w: 0}
   m_UseBoundingSphereOverride: 0
   m_UseViewFrustumForShadowCasterCull: 1
@@ -410,7 +410,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 410087039}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.40821788, y: -0.23456968, z: 0.10938163, w: 0.8754261}
+  m_LocalRotation: {x: -0.15035291, y: 0.82594305, z: -0.26041886, w: -0.47685853}
   m_LocalPosition: {x: 0, y: 3, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
@@ -499,6 +499,55 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.5915855, y: 0.34707475, z: 0.664618}
   m_Center: {x: 0.000947997, y: 0.22640628, z: 0.6553712}
+--- !u!1 &515123859
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 515123861}
+  - component: {fileID: 515123860}
+  m_Layer: 0
+  m_Name: BoatAttack_Environment
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &515123860
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 515123859}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 100
+  blendDistance: 0
+  weight: 1
+  sharedProfile: {fileID: 11400000, guid: 6e1dcd92f63555358fcb42801fb059a1, type: 2}
+--- !u!4 &515123861
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 515123859}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &672792673
 GameObject:
   m_ObjectHideFlags: 0
@@ -880,7 +929,7 @@ MonoBehaviour:
   _InjectionPoint: 0
   _WriteToColorTexture: 1
   _WriteToDepthTexture: 1
-  _WriteMotionVectors: 1
+  _WriteMotionVectors: 0
   _OverrideRenderHDR: 0
   _RenderHDR: 1
   _Surface:
@@ -949,7 +998,7 @@ MonoBehaviour:
         _Version: 0
         _Enabled: 1
         _Layer: 4
-        _Material: {fileID: 2100000, guid: a78420c6b3be8714ea35b88c4a479556, type: 2}
+        _Material: {fileID: 2100000, guid: 123da0132acc23c47aed7b103952ab2c, type: 2}
         _VolumeMaterial: {fileID: 0}
         _ChunkTemplate: {fileID: 1516456258233481520, guid: 17840562212c147d6bdb5144d35bc442, type: 3}
         _CastShadows: 0
@@ -978,7 +1027,7 @@ MonoBehaviour:
     - rid: 4385848004143218933
       type: {class: DepthLod, ns: WaveHarmonic.Crest, asm: WaveHarmonic.Crest}
       data:
-        _Enabled: 1
+        _Enabled: 0
         _OverrideResolution: 1
         _Resolution: 256
         _TextureFormatMode: 100
@@ -996,7 +1045,7 @@ MonoBehaviour:
     - rid: 4385848004143218935
       type: {class: FoamLod, ns: WaveHarmonic.Crest, asm: WaveHarmonic.Crest}
       data:
-        _Enabled: 1
+        _Enabled: 0
         _OverrideResolution: 1
         _Resolution: 256
         _TextureFormatMode: 100
@@ -1026,7 +1075,7 @@ MonoBehaviour:
     - rid: 4385848004143218938
       type: {class: ShadowLod, ns: WaveHarmonic.Crest, asm: WaveHarmonic.Crest}
       data:
-        _Enabled: 1
+        _Enabled: 0
         _OverrideResolution: 1
         _Resolution: 256
         _TextureFormatMode: 100
@@ -1085,12 +1134,12 @@ MonoBehaviour:
       type: {class: WaterReflections, ns: WaveHarmonic.Crest, asm: WaveHarmonic.Crest}
       data:
         _Version: 0
-        _Enabled: 0
+        _Enabled: 1
         _Mode: 1
         _Layers:
           serializedVersion: 2
-          m_Bits: 1
-        _Resolution: 256
+          m_Bits: 4294967279
+        _Resolution: 512
         _RenderOnlySingleCamera: 0
         _Sky: 1
         _DisablePixelLights: 1
@@ -1572,3 +1621,4 @@ SceneRoots:
   - {fileID: 832575519}
   - {fileID: 2076754017}
   - {fileID: 1440843264}
+  - {fileID: 515123861}

@@ -103,7 +103,13 @@
      }
 --- a/Runtime/Scripts/Surface/SurfaceRenderer.Universal.cs
 +++ b/Runtime/Scripts/Surface/SurfaceRenderer.Universal.cs
-@@ -130,6 +130,9 @@
+@@ -95,3 +95,4 @@
+                 {
+-
++                    // This lit surface samples URP global shadow and reflection textures.
++                    builder.UseAllGlobalTextures(true);
+                     var resourceData = frame.Get<UniversalResourceData>();
+@@ -130,6 +131,9 @@
                  }
              }
  
@@ -113,7 +119,7 @@
              [System.Obsolete]
  #endif
              public override void Execute(ScriptableRenderContext context, ref RenderingData renderingData)
-@@ -156,6 +159,7 @@
+@@ -156,6 +160,7 @@
                  context.ExecuteCommandBuffer(buffer);
                  CommandBufferPool.Release(buffer);
              }

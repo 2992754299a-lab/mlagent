@@ -23,7 +23,9 @@ namespace USV.Simulation.Editor
             serializedObject.ApplyModifiedProperties();
             var bridge = (FFTToCrestDisplay)target;
             EditorGUILayout.HelpBox("本组件只接管显示，不造浪、不查询 Crest 水速、不施加船体受力。\n" +
-                "海面外观请调整 CrestFFT_Water 材质。覆盖框外尚未接入 FFT；本轮不启用动态尾流。", MessageType.Info);
+                "海面外观请调整 Water Renderer 的 Surface Material。覆盖框外尚未接入 FFT；本轮不启用动态尾流。", MessageType.Info);
+            if (!Application.isPlaying)
+                EditorGUILayout.HelpBox("编辑模式可预览材质和灯光；FFT 位移仅在 Play 中初始化。当前平静海面不代表运行时波形。", MessageType.Info);
             EditorGUILayout.HelpBox(bridge.Status, Application.isPlaying && !bridge.SnapshotBound ? MessageType.Warning : MessageType.None);
             using (new EditorGUI.DisabledScope(true))
             {
