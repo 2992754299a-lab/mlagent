@@ -1,0 +1,17 @@
+--- a/Runtime/Scripts/Data/Input/LodInput.cs
++++ b/Runtime/Scripts/Data/Input/LodInput.cs
+@@ -245,6 +245,14 @@
+         // Event Methods
+         //
+ 
++        /// <summary>Prepare a newly created input before an externally owned physics step.</summary>
++        public bool EnsureInitializedForExternalStep()
++        {
++            if (!isActiveAndEnabled || Data == null) return false;
++            if (_Input == null) Initialize();
++            return _Input != null;
++        }
++
+         private protected override void Initialize()
+         {
+             base.Initialize();

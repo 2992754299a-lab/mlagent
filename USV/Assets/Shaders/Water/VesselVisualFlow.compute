@@ -1,0 +1,27 @@
+// Visual-only direction history. Never bound to Crest Flow or physics queries.
+#pragma kernel UpdateVisualFlow
+Texture2D<float4> _Source;
+SamplerState sampler_Source;
+RWTexture2D<float4> _Target;
+float4 _Region, _PreviousRegion, _Segment, _Velocity;
+float _Radius, _Rate, _Delta, _Lifetime;
+[numthreads(8,8,1)]
+void UpdateVisualFlow(uint3 id : SV_DispatchThreadID)
+{
+    uint width,height; _Target.GetDimensions(width,height);
+    if(id.x>=width || id.y>=height) return;
+    float2 uv=(id.xy+0.5)/float2(width,height);
+    float2 world=(uv-0.5)*_Region.w+_Region.xy;
+    float2 oldUV=(world-_PreviousRegion.xy)*_PreviousRegion.z+0.5;
+    float4 previous=0;
+    if(all(oldUV>=0) && all(oldUV<=1)) previous=_Source.SampleLevel(sampler_Source,oldUV,0);
+    previous*=exp(-_Delta/max(_Lifetime,0.1));
+    float2 ab=_Segment.zw-_Segment.xy;
+    float t=saturate(dot(world-_Segment.xy,ab)/max(dot(ab,ab),1e-6));
+    float d=length(world-lerp(_Segment.xy,_Segment.zw,t))/max(_Radius,0.001);
+    float amount=pow(saturate(1-d*d),2)*max(_Rate,0)*_Delta;
+    float weight=previous.z+amount;
+    float2 momentum=previous.xy+_Velocity.xy*amount;
+    if(weight>1) { momentum/=weight; weight=1; }
+    _Target[id.xy]=float4(momentum,weight,0);
+}

@@ -1,0 +1,51 @@
+第二轮：主场景 FFT＋整艇尾波验收
+
+工程：F:\Git_Unity\mlagent\USV
+场景：Assets/Scenes/Simulation/Main.unity
+直接打开场景并进入 Play，不用再次执行配置菜单。
+启动前 5 秒仅运行背景水面，不新增尾波，排除船从初始高度落水的放置冲击。
+原有船体质量、浮力、水阻、推进、附加惯性、控制参数保持原配置；Main 原自动驾驶模式保留。
+
+集中验收：
+1. 首先勾选左上“静水观察”和“波形观察材质”，点击“前进”。
+   应在三维水面上看到随船产生的波纹，而不只是热力图变化。
+   观察材质仅改变照明，未放大波高或另造法线。
+2. 左转/右转：新扰动沿航迹产生，旧波留在经过的水面并传播。
+3. 停推：船仍会滑行；关闭“新增扰动”才会停止新输入，旧波继续传播和衰减。
+4. 关闭“静水观察”恢复原 FFT，检查背景海浪与尾波同时存在。
+5. 关闭“波形观察材质”回到 Boat Attack 外观，保留原平面反射。
+6. 关闭“尾波系统”：清除动态波并恢复原 FFT 物理查询；重新开启可继续产生尾波。
+7. Hierarchy 不应再堆积根级 _Crest_WaterReflectionCamera；Crest Container 内的一个相机是正常的。
+
+当前范围和限制：
+三个官方球形核近似整艇输入，总强度归一化后乘 Strength=2；这不是已标定的船型兴波模型。
+显示和浮力查询读取同一步最终组合高度/法线，位移只叠加一次。
+水阻使用原 FFT 三维水速＋动态波竖直水速差分近似；不声称得到完整三维尾流速度或阻力标定。
+每物理步只增加一次组合场 GPU 读回，点查询只读缓存。
+没有新增泡沫、粒子或 Flow Map。
+
+Editor/GPU 检查（未进入 Play、未推进 PhysX）：
+Logs/WakeIntegrationVerification.txt：组合高度、法线、实际浮力变化、三维相机渲染对照、反射生命周期。
+Logs/VesselWakeVerification.txt：整艇隔离实验回归。
+Logs/CrestOfficialWakeVerification.txt：原官方输入/暂停核回归。
+Logs/BoatAttackShaderVerification.txt：当前水面/天空 Shader 编译。
+Logs/WakeStage2_Scene_WithWake.png：规定运动轨迹下的三维水面预览，非 Play 验收截图。
+
+原中间验收实验仍保留：Assets/Scenes/Experiments/Crest/Test2.unity。
+它使用静水受力，尾波不反馈船体；主场景 Main 才使用组合物理水面。
+菜单“5 接入主海面”可重建当前配置，需先退出 Play 并保存场景。
+未新建工作树，未执行 Git 提交；运行外观和真实运动由用户执行最终验收。
+
+Crest 本地源码修补位于 F:\Git_Unity\ThirdParty\Crest-5.6.3。
+对应新增补丁保存在本目录：official-wake-input、vessel-wake-fixed-step、external-fft-input。
+更换/重新导入 Crest 包时须迁移这些接口和生命周期修补，不能仅复制 Assets。
+
+性能优化复测：
+物理步长、船壳采样分辨率、FFT/动态波精度保持不变；当前步同步查询保留。
+GPU 对所有波场点做有限性检查和分组统计，CPU 仅合并组结果；未移除异常数据检查。
+Logs/WakeOptimizationVerification.txt 记录旧查询路径与优化路径的数值/力矩等价及 CPU 微基准。
+微基准不等于运行帧率；重新 Play 后在同一 Profiler 条件下对照。
+CPU Hierarchy 搜索 USV.Wake，可区分 PrepareInputAndFFT、NativeSolve、Capture、ReadbackWait、Summary。
+USV.FFT.Prepare / ReadbackWait / ValidateSnapshot 显示原 FFT 准备、等待和扫描开销。
+USV.Hull.Buoyancy 显示船体浮力与浸水查询开销。
+不要开启 Deep Profile；先用这些标记观察剩余瓶颈。

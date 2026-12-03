@@ -2,7 +2,7 @@ Boat Attack appearance on the existing Crest / FFT surface
 ========================================================
 Source pin and original texture hashes: Assets/Art/BoatAttack/SOURCE.json
 
-Open Assets/Scenes/SampleScene.unity in the original USV project.
+Open Assets/Scenes/Simulation/Main.unity in the original USV project.
 USV > Boat Attack 外观 > 1 应用外观 Apply Appearance configures the existing
 WaterRenderer, clear-island sun/sky, adapted color grade and one global volume.
 This menu is idempotent. It preserves the existing material asset if edited.
@@ -37,7 +37,7 @@ Current profile limits:
   creative tint components were removed after editor comparison showed a red cast.
   No depth-of-field blur or new boat controller is installed.
 
-Previous Assets/Settings/CrestFFT_Water.mat is retained for acceptance comparison.
+Previous Assets/Materials/Water/CrestFFT_Water.mat is retained for acceptance comparison.
 No FFT spectrum, force, drag, propulsion, added-mass or control code is changed.
 No Unity Play run or Git commit is performed by the implementation tools.
 

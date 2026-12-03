@@ -1,0 +1,75 @@
+推进白沫简单原型：手动配置
+========================
+
+唯一新增运行脚本：Scripts/Visuals/ThrustFoamInput.cs。
+职责：将 VesselDynamics.ActualThrust 映射到本物体上原生 FoamLodInput.Weight。
+不修改核心动力学，不生成尾波，不调度 Crest，不添加海面读回。
+区域纹理写入和历史泡沫消散继续使用 Crest 原生能力。
+官方输入说明：https://docs.crest.waveharmonic.com/Components/Inputs/FoamInput.html
+
+1. 准备一个输入区
+----------------
+退出 Play，在 VesselMigrationValidation 场景中选自己的 USV。
+在 USV 下创建空物体 SternFoam（船尾推进泡沫），保持现有 Interactions 不变。
+可先使用以下本地变换，随后按实际推进器位置微调：
+  位置 (Position)：(0, 0.15, -0.95)
+  旋转 (Rotation)：(0, 0, 0)
+  缩放 (Scale)：(0.35, 1, 0.6)
+Texture 模式用 X/Z 缩放作为区域宽度和长度，单位随场景尺度为米。
+这是一个短的船尾补充区；无需建立白色显示平面、粒子系统或碰撞球。
+
+2. 添加原生输入
+--------------
+在 SternFoam 上添加 Crest Foam Input（搜索 Foam Input）。
+模式 (Mode)：Texture / 纹理。
+混合 (Blend)：Additive / 叠加。
+羽化 (Feather / Feather Width)：0.2。
+跟随水平波浪运动 (Follow Horizontal Wave Motion)：先保持关闭。
+展开纹理模式数据 (Texture Data)：
+  纹理 (Texture)：选择 Crest 包中的 Runtime/Textures/foam.png。
+    项目窗口搜索 foam，注意使用该纹理，不是泡沫设置资产 USV_Foam。
+  倍率 (Multiplier)：先用 (2, 1, 1, 1)。X 是泡沫输入读取的红通道倍率。
+原生羽化提供软边，现有泡沫纹理提供不规则的强弱分布。
+这些是视觉初始值，未做 Play 或实船外观验收。
+
+3. 添加推力驱动脚本
+------------------
+仍在 SternFoam 上添加 ThrustFoamInput（推进白沫输入）。
+  船体引用 (Vessel)：自己的 USV 根节点的 VesselDynamics。
+    添加脚本时会尝试从父级找到它，请核对引用。
+  最大权重 (Maximum Weight)：1。
+  推力死区 (Thrust Dead Zone)：0.05。
+满前进推力时权重为最大值；低于 5% 的残余推力不补泡沫，超过死区后线性重映射。
+原生 Foam Input 的 Weight 由脚本接管，不再手调；编辑模式显示 0 是预期行为。
+本脚本只响应正向 ActualThrust；倒车、原地转向不额外添加这项推进白沫。
+关闭本脚本会把输入权重清零，但不关闭海面 Foam 模拟，也不清除已有泡沫。
+
+4. 用户进入 Play 验收
+-------------------
+保存验证场景，然后由用户 Play。先用静水或既有小浪配置做对照。
+无按键：输入权重应为零，不应有本脚本持续补充的白沫。
+W 前进：实际推力逐渐增大，Normalized Thrust、Input Weight 随之增加。
+松键：实际推力逐渐回落，低于死区后停止补充；空格可立即撤去推进输出。
+转弯离开：旧泡沫留在水面，由 USV_Foam 的 Foam Fade Rate 等设置处理。
+取消 ThrustFoamInput 的启用勾选：这项新增白沫停止；已有的波浪发泡仍可能存在。
+本原型不应改变船体速度、受力或交互波形，观感差异主要是额外白沫。
+
+常见排查顺序
+------------
+不生成：先看 ThrustFoamInput.Status，再检查模式、纹理、Additive、船体引用和实际推力。
+有权重但看不到：确认 Water 的 Foam 模拟与水面材质泡沫显示开启；再检查区域是否在船尾、
+  纹理是否正确、区域大小和 Texture Data 的 Multiplier.X。
+太白：先减 Maximum Weight 或 Multiplier.X，不先改变波浪/动力学。
+停止后残留：检查 USV_Foam 的生成与衰减；本脚本不负责销毁旧泡沫。
+静止也有白沫：先关闭本脚本作对照，区分既有波浪发泡与这项直接输入。
+
+限制与验证范围
+--------------
+本原型是推进卷气白沫的视觉补充，不是推进器气泡、空化或真实卷气量模型。
+只用实际推力与整船浸水体积门控，不精确判断推进器局部浸没。
+原生 Texture Input 投影到海面 XZ；输入物体的 Y 不是独立的浸水开关。
+未实现之前讨论的船壳水线跟随或半球裁剪。
+已完成 C# 编译和临时 Preview Scene 检查：推力映射、死区、缺失引用/纹理、无浸水、
+  关闭行为、编辑模式零输入，以及原生 FoamTexture 计算核的编译检查。
+未进入 Play，未验收实际白沫效果、航迹衰减或船尾位置。
+临时检查及已有文件内容核对保存在 Library/ThrustFoamPrototype。

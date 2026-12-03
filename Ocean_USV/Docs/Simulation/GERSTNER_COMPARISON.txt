@@ -1,0 +1,64 @@
+原生 Gerstner 调参与对照
+=======================
+
+入口：SampleScene > NativeOceanBaseline > Water > Waves。
+默认只启用 Shape Gerstner；同一对象保留关闭的 Shape FFT，便于原生生成器对照。
+没有新增运行控制脚本，也没有更改 Crest 源码。
+
+初始配置
+--------
+Spectrum：NativeBoatWaves.asset，独立复制自 Boat 使用的 Boats_Waves_Moderate。
+Weight：1；方向：180°（从世界 +X 轴起算）；局部风速覆盖已开启，单位 km/h。
+Components Per Octave：8；Random Seed：0；Swell：关闭；Reverse Wave Weight：0.5。
+Manual Generation：关闭。当前是波谱驱动的多分量 Gerstner 海浪，不是精确的单色规则波。
+波谱每帧评估已开启，便于 Play 中比较波谱修改；最终视觉验收仍由用户完成。
+
+只改变一个变量的比较方法
+----------------------
+1. 强度：保持其他参数不变，将 Gerstner 的 Weight 依次设为 0、0.35、0.7、1。
+   Weight=0 会去掉这个背景波源，但船体动态尾波仍能存在。
+2. 波峰与白沫：保持 Weight 不变，在 NativeBoatWaves 中调整 Chop，再比较压缩和白沫。
+   Chop 是水平锐化，不是独立泡沫强度；过高可能导致波面自交。
+3. 白沫数量：保持波形不变，在 NativeFoam 中调整 Wave Foam Strength/Coverage。
+4. 白沫残留：保持生成参数不变，调整 Foam Fade Rate；数值越小通常残留越久。
+5. 方向：修改 Gerstner 的 Wind Direction。保持 Random Seed 不变有利于重复比较。
+6. Gerstner/FFT：优先退出 Play 后切换两个组件的 enabled 复选框，确保只有一个开启。
+   两者默认绑定同一 NativeBoatWaves，并保留一致的 Weight、方向及风速。
+   不要把两个组件都开启，否则原生系统会叠加它们。
+   对比强度时注意两个组件的 Weight 是分别保存的，切换前手动保持相同。
+   使用同一波谱不代表相同相位、逐点相同波形或相同运动响应。
+
+Boat 的浪尖泡沫
+---------------
+NativeFoam 已核对/复制 Boat 的原生 Foam Settings：
+  Wave Foam Strength=3.27；Coverage=0.569；Foam Fade Rate=0.1；Filter Waves=0。
+NativeBoatWaves 保留 Boat Moderate 波谱的 Chop=1.69 和各波长能量。
+NativeWater 继续使用 Boat 同源的 Crest 水面 Shader 与泡沫显示。
+原生流程为：背景 Gerstner/船体动态波 -> 组合位移 -> 波面压缩判据 -> 泡沫历史和衰减 -> 材质显示。
+没有复制局部抬水、凹陷或波粒子演示，没有增加固定左右泡沫发射条。
+复制相同设置不保证 Gerstner 下的白沫逐像素等同于 Boat 的 FFT 效果，需要重新视觉验收。
+
+可供后续代码调用的现有公开接口
+----------------------------
+以下代码仅说明组件已有属性，不是当前场景新增的控制脚本：
+
+  // gerstner 为 Water/Waves 上的 WaveHarmonic.Crest.ShapeGerstner 引用。
+  gerstner.Weight = 0.7f;
+  gerstner.OverrideGlobalWindDirection = true;
+  gerstner.WaveDirectionHeadingAngle = 180f;
+  gerstner.OverrideGlobalWindSpeed = true;
+  gerstner.WindSpeed = 150f; // km/h，造浪参数，不是船舶风载荷。
+  gerstner.RandomSeed = 0;
+  gerstner.ComponentsPerOctave = 8;
+  gerstner.EvaluateSpectrumAtRunTimeEveryFrame = true;
+  // gerstner.Spectrum 可切换独立的 WaveSpectrum 资产；波谱细节优先在 Inspector 配置。
+  water.FoamLod.Settings.WaveFoamStrength = 3.27f;
+  water.FoamLod.Settings.WaveFoamCoverage = 0.569f;
+  water.FoamLod.Settings.FoamFadeRate = 0.1f;
+
+操作边界
+--------
+Play 中对组件的临时更改通常在退出时恢复；编辑 ScriptableObject 波谱/设置资产则可能持久保存。
+需要保留的配置请退出 Play 后再次确认并保存。Crest 的 Spectrum/Chop 并非每个字段都有公开 setter。
+本阶段不调整船体受力；原生浮体继续查询 AfterAnimatedWaves，不包含自身动态尾波。
+显式的波长/振幅/相位规则波输入需要后续单独配置 Manual Generation，不在本次修改中。

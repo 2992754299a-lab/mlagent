@@ -20,3 +20,8 @@ use the clustered reflection-probe bindings instead of legacy per-object cubemap
 The Crest RenderGraph surface pass declares its global-texture dependencies; the
 local package fix is included in Tools/Crest/5.6.3-unity-6.4-rendergraph.patch.
 See SOURCE.json for exact upstream and binary hashes.
+
+2026-11-29: the experimental custom foam generators, FFT compression proxy and
+foam shading were retired at the user's request. The independent visual-only
+normal-flow history is retained. No foam replacement is currently installed.
+See Tools/Crest/FOAM_REBUILD_PLAN.txt for the new interaction-driven design.

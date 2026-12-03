@@ -1,0 +1,55 @@
+#pragma kernel Capture
+#include "HLSLSupport.cginc"
+#include "Packages/com.waveharmonic.crest/Runtime/Shaders/Library/Macros.hlsl"
+#include "Packages/com.waveharmonic.crest/Runtime/Shaders/Library/Constants.hlsl"
+#include "Packages/com.waveharmonic.crest/Runtime/Shaders/Library/Globals.hlsl"
+#include "Packages/com.waveharmonic.crest/Runtime/Shaders/Library/Helpers.hlsl"
+#include "Packages/com.waveharmonic.crest/Runtime/Shaders/Library/InputsDriven.hlsl"
+#include "Packages/com.waveharmonic.crest/Runtime/Shaders/Library/Cascade.hlsl"
+
+RWStructuredBuffer<float4> _WakeSnapshot;
+RWStructuredBuffer<float4> _WakeSummary;
+groupshared float4 s_Summary[64];
+int _WakeResolution;
+int _WakeHasFFT, _LayerCount;
+Texture2DArray<float4> _DisplacementTexture;
+SamplerState sampler_DisplacementTexture;
+float4 _LayerScaleWeight[4];
+float _WaveStrength, _GridTexelSize;
+
+float BackgroundHeight(float2 p)
+{
+    float h = 0;
+    if (_WakeHasFFT != 0)
+        for (int i = 0; i < _LayerCount; i++)
+            h += _DisplacementTexture.SampleLevel(sampler_DisplacementTexture,
+                float3(p * _LayerScaleWeight[i].x + 0.5 * _GridTexelSize, i), 0).y * _LayerScaleWeight[i].y;
+    return h * _WaveStrength;
+}
+
+[numthreads(8, 8, 1)]
+void Capture(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex, uint3 group : SV_GroupID)
+{
+    bool valid = id.x < (uint)_WakeResolution && id.y < (uint)_WakeResolution;
+    const m_Crest::Cascade cascade = m_Crest::Cascade::MakeAnimatedWaves(0);
+    const float2 p = cascade.IDToWorld(id.xy);
+    const float dx = cascade._Texel;
+    const float h = cascade.SampleDisplacement(p).y;
+    const float hx = (cascade.SampleDisplacement(p + float2(dx, 0)).y - cascade.SampleDisplacement(p - float2(dx, 0)).y) / (2 * dx);
+    const float hz = (cascade.SampleDisplacement(p + float2(0, dx)).y - cascade.SampleDisplacement(p - float2(0, dx)).y) / (2 * dx);
+    float4 value = float4(h, hx, hz, h - BackgroundHeight(p));
+    if (valid) _WakeSnapshot[id.y * _WakeResolution + id.x] = value;
+    bool bad = any(isnan(value)) || any(isinf(value));
+    s_Summary[lane] = valid ? float4(h, h, h, bad ? 1 : 0) : float4(3.402823e38, -3.402823e38, 0, 0);
+    GroupMemoryBarrierWithGroupSync();
+    for (uint stride = 32; stride > 0; stride >>= 1)
+    {
+        if (lane < stride)
+        {
+            float4 a = s_Summary[lane], b = s_Summary[lane + stride];
+            s_Summary[lane] = float4(min(a.x, b.x), max(a.y, b.y), a.z + b.z, a.w + b.w);
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lane == 0) _WakeSummary[group.y * ((_WakeResolution + 7) / 8) + group.x] = s_Summary[0];
+}

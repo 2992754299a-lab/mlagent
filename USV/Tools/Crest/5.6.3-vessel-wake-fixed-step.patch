@@ -1,0 +1,98 @@
+--- a/Runtime/Scripts/WaterRenderer.cs
++++ b/Runtime/Scripts/WaterRenderer.cs
+@@ -746,10 +746,31 @@
+             if (Application.isPlaying)
+ #endif
+             {
+-                RunUpdate();
+-            }
+-        }
+-
++                if (ExternalSimulationUpdate) UpdateExternalPresentation();
++                else RunUpdate();
++            }
++        }
++
++        /// <summary>Opt-in physics-step ownership. Presentation stays in LateUpdate.</summary>
++        public bool ExternalSimulationUpdate { get; set; }
++
++        /// <summary>Uses the active time provider; caller owns ordering, positive dt and deduplication.</summary>
++        public bool RunExternalSimulationStep()
++        {
++            if (!ExternalSimulationUpdate || !isActiveAndEnabled || !_Initialized
++                || (Surface.Enabled && Surface.Root == null)) return false;
++            RunUpdate(presentation: false);
++            return true;
++        }
++
++        void UpdateExternalPresentation()
++        {
++            if (RunningWithoutGraphics || !_Initialized || Container == null
++                || (Surface.Enabled && Surface.Root == null)) return;
++            if (Surface.Enabled) Surface.LateUpdate();
++            if (_Reflections._Enabled && !_Reflections.SupportsRecursiveRendering)
++                _Reflections.LateUpdate(_Context);
++        }
+ 
+         //
+         // Methods
+@@ -1129,8 +1150,28 @@
+             return settingsHash;
+         }
+ 
+-        void RunUpdate()
+-        {
++        void RunUpdate(bool presentation = true)
++        {
++            // Editor hot reload can destroy managed meshes before the next lifecycle callback.
++            // Repair the complete owner before any camera or simulation accesses its container.
++            if (!_Initialized) return;
++            if (Container == null || (Surface.Enabled && Surface.Root == null))
++            {
++#if UNITY_EDITOR
++                if (!Application.isPlaying)
++                {
++                    Rebuild();
++                    if (!_Initialized || Container == null || (Surface.Enabled && Surface.Root == null)) return;
++                }
++                else
++#endif
++                {
++                    enabled = false;
++                    Debug.LogError("Crest: generated water objects disappeared; restart the water renderer.", this);
++                    return;
++                }
++            }
++
+             s_RunUpdateMarker.Begin(this);
+ 
+             // Rebuild if needed. Needs to run in builds (for MVs at the very least).
+@@ -1196,16 +1237,7 @@
+ 
+                 base.LateUpdate();
+ 
+-                // Call after LateUpdate so chunk bounds are updated.
+-                if (Surface.Enabled)
+-                {
+-                    Surface.LateUpdate();
+-                }
+-
+-                if (_Reflections._Enabled && !_Reflections.SupportsRecursiveRendering)
+-                {
+-                    _Reflections.LateUpdate(_Context);
+-                }
++                if (presentation) UpdateExternalPresentation();
+             }
+ 
+             // Run queries at end of update. For CollProviderBakedFFT calling this kicks off
+--- a/Runtime/Scripts/Surface/WaterReflections.cs
++++ b/Runtime/Scripts/Surface/WaterReflections.cs
+@@ -632,6 +632,8 @@
+         // On-demand create any objects we need for water
+         void CreateWaterObjects(Camera currentCamera)
+         {
++            // Never allocate an orphan camera when the owner is between destruction/rebuild.
++            if (_Water == null || _Water.Container == null || currentCamera == null) return;
+             var format = _HDR ? RenderTextureFormat.ARGBHalf : RenderTextureFormat.ARGB32;
+             var stencil = _Stencil ? 24 : 16;
+ 

@@ -1,0 +1,232 @@
+--- a/Runtime/Scripts/Data/Input/SphereWaterInteraction.cs
++++ b/Runtime/Scripts/Data/Input/SphereWaterInteraction.cs
+@@ -17,6 +17,19 @@
+     [@HelpURL("Manual/Waves.html#adding-interaction-forces")]
+     public sealed partial class SphereWaterInteraction : ManagedBehaviour<WaterRenderer>
+     {
++        /// <summary>Optional, already-prepared external state. All vectors use world coordinates.</summary>
++        public struct ExternalInputSample
++        {
++            public Vector3 Position, BodyVelocity, WaterVelocity, Displacement;
++        }
++
++        public delegate bool ExternalInputSampler(Vector3 position, out ExternalInputSample sample);
++        /// <summary>Null keeps native queries. False suppresses input; it never falls back to stale/flat data.</summary>
++        public ExternalInputSampler SampleExternalInput { get; set; }
++        public bool HasValidInput { get; private set; }
++        public Vector3 SampledRelativeVelocity => _RelativeVelocity;
++        public float CurrentInputWeight => HasValidInput ? _WeightThisFrame : 0f;
++
+         [SerializeField, HideInInspector]
+ #pragma warning disable 414
+         int _Version = 0;
+@@ -115,6 +128,7 @@
+         Vector3 _PreviousPosition;
+         Vector3 _RelativeVelocity;
+         Vector3 _Displacement;
++        Vector3 _InputPosition;
+ 
+         float _WeightThisFrame;
+ 
+@@ -124,25 +138,44 @@
+         static ComputeShader ComputeShader => WaterResources.Instance.Compute._SphereWaterInteraction;
+         Rect Rect => new
+         (
+-            transform.position.XZ() - _Displacement.XZ() * _CompensateForWaveMotion - Vector2.one * (_Radius * 4f * 0.5f),
++            _InputPosition.XZ() - _Displacement.XZ() * _CompensateForWaveMotion - Vector2.one * (_Radius * 4f * 0.5f),
+             Vector2.one * (_Radius * 4f)
+         );
+ 
+         private protected override System.Action<WaterRenderer> OnUpdateMethod => OnUpdate;
+         void OnUpdate(WaterRenderer water)
+         {
+-            _SampleHeightHelper.SampleDisplacement(transform.position, out _Displacement, minimumLength: 2f * _Radius);
+-
+-            LateUpdateComputeVel(water);
+-
+-            // Velocity relative to water
+-            _RelativeVelocity = _VelocityClamped;
+-            {
+-                _SampleFlowHelper.Sample(transform.position, out var surfaceFlow, minimumLength: 2f * _Radius);
+-                _RelativeVelocity -= new Vector3(surfaceFlow.x, 0, surfaceFlow.y);
+-
+-                _RelativeVelocity.y *= _WeightVerticalMultiplier;
+-            }
++            HasValidInput = false;
++            _WeightThisFrame = 0f;
++            _InputPosition = transform.position;
++            if (SampleExternalInput != null)
++            {
++                if (!SampleExternalInput(_InputPosition, out var sample)
++                    || !Finite(sample.Position) || !Finite(sample.BodyVelocity)
++                    || !Finite(sample.WaterVelocity) || !Finite(sample.Displacement))
++                {
++                    _RelativeVelocity = _Velocity = _VelocityClamped = _Displacement = Vector3.zero;
++                    _PreviousPosition = _InputPosition;
++                    return;
++                }
++                _InputPosition = sample.Position;
++                _Displacement = sample.Displacement;
++                LateUpdateComputeVel(water, sample.BodyVelocity);
++                _RelativeVelocity = _VelocityClamped - sample.WaterVelocity;
++            }
++            else
++            {
++                if (!_SampleHeightHelper.SampleDisplacement(_InputPosition, out _Displacement, minimumLength: 2f * _Radius))
++                {
++                    _RelativeVelocity = _Velocity = _VelocityClamped = Vector3.zero;
++                    _PreviousPosition = _InputPosition;
++                    return;
++                }
++                LateUpdateComputeVel(water);
++                _SampleFlowHelper.Sample(_InputPosition, out var surfaceFlow, minimumLength: 2f * _Radius);
++                _RelativeVelocity = _VelocityClamped - new Vector3(surfaceFlow.x, 0, surfaceFlow.y);
++            }
++            _RelativeVelocity.y *= _WeightVerticalMultiplier;
+ 
+             // Use weight from user with a multiplier to make interactions look plausible
+             _WeightThisFrame = 3.75f * _Weight;
+@@ -154,18 +187,19 @@
+             var gravityMul = Mathf.Sqrt(water._DynamicWavesLod.Settings._GravityMultiplier) / 5f;
+             _WeightThisFrame *= gravityMul;
+ 
+-            _PreviousPosition = transform.position;
+-        }
++            _PreviousPosition = _InputPosition;
++            HasValidInput = true;
++        }
++
++        static bool Finite(Vector3 value) => !float.IsNaN(value.x) && !float.IsInfinity(value.x)
++            && !float.IsNaN(value.y) && !float.IsInfinity(value.y) && !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+ 
+         // Velocity of the sphere, relative to the water. Computes on the fly, discards if teleport detected.
+-        void LateUpdateComputeVel(WaterRenderer water)
++        void LateUpdateComputeVel(WaterRenderer water, Vector3? externalVelocity = null)
+         {
+             // Compue vel using finite difference
+-            _Velocity = (transform.position - _PreviousPosition) / water.DeltaTime;
+-            if (water.DeltaTime < 0.0001f)
+-            {
+-                _Velocity = Vector3.zero;
+-            }
++            _Velocity = externalVelocity ?? (water.DeltaTime >= 0.0001f
++                ? (_InputPosition - _PreviousPosition) / water.DeltaTime : Vector3.zero);
+ 
+             var speedKmh = _Velocity.magnitude * 3.6f;
+             if (speedKmh > _TeleportSpeed)
+@@ -200,7 +234,7 @@
+         // Weight based on submerged-amount of sphere
+         void LateUpdateSphereWeight(float waterHeight, ref float weight)
+         {
+-            var centerDepthInWater = waterHeight - transform.position.y;
++            var centerDepthInWater = waterHeight - _InputPosition.y;
+ 
+             if (centerDepthInWater >= 0f)
+             {
+@@ -224,12 +258,15 @@
+             _Input ??= new(this);
+             ILodInput.Attach(_Input, DynamicWavesLod.s_Inputs);
+             _PreviousPosition = transform.position;
++            _InputPosition = transform.position;
++            HasValidInput = false;
+         }
+ 
+         private protected override void OnDisable()
+         {
++            HasValidInput = false;
+             base.OnDisable();
+-            ILodInput.Detach(_Input, DynamicWavesLod.s_Inputs);
++            if (_Input != null) ILodInput.Detach(_Input, DynamicWavesLod.s_Inputs);
+         }
+ 
+         void Draw(Lod simulation, CommandBuffer buffer, RenderTargetIdentifier target, int pass = -1, float weight = 1f, int slices = -1)
+@@ -244,7 +281,7 @@
+             if (_DebugSubsteps)
+             {
+                 var col = 0.7f * (Time.frameCount % 2 == 1 ? Color.green : Color.red);
+-                var pos = transform.position - _Velocity * (timeBeforeCurrentTime - _VelocityOffset);
++                var pos = _InputPosition - _Velocity * (timeBeforeCurrentTime - _VelocityOffset);
+                 var right = Vector3.Cross(Vector3.up, _Velocity.normalized);
+                 Debug.DrawLine(pos - right + transform.up, pos + right + transform.up, col, 0.5f);
+             }
+@@ -254,7 +291,7 @@
+             // much smoother interaction shapes for moving objects. Increasing sim freq helps further.
+             var offset = _Velocity * (timeBeforeCurrentTime - _VelocityOffset);
+             var displacement = _Displacement.XNZ() * _CompensateForWaveMotion;
+-            wrapper.SetVector(Crest.ShaderIDs.s_Position, transform.position - offset - displacement);
++            wrapper.SetVector(Crest.ShaderIDs.s_Position, _InputPosition - offset - displacement);
+ 
+             // Enlarge radius slightly - this tends to help waves 'wrap' the sphere slightly better
+             wrapper.SetFloat(ShaderIDs.s_Radius, _Radius * 1.1f);
+@@ -280,7 +317,7 @@
+         {
+             readonly SphereWaterInteraction _Input;
+             public Input(SphereWaterInteraction input) => _Input = input;
+-            public bool Enabled => _Input.enabled;
++            public bool Enabled => _Input.enabled && _Input.HasValidInput && _Input._WeightThisFrame != 0f;
+             public bool IsCompute => true;
+             public int Queue => 0;
+             public int Pass => -1;
+--- a/Runtime/Scripts/Data/PersistentLod.cs
++++ b/Runtime/Scripts/Data/PersistentLod.cs
+@@ -36,7 +36,21 @@
+         // This is how far the simulation time is behind Unity's time.
+         private protected float _TimeToSimulate = 0f;
+ 
+-        internal int LastUpdateSubstepCount { get; private set; }
++        /// <summary>Actual non-zero solver substeps submitted in the most recent update.</summary>
++        public int LastUpdateSubstepCount { get; private set; }
++        /// <summary>Substeps in which an enabled input submitted draws (not an energy measurement).</summary>
++        public int LastInputSubstepCount { get; private set; }
++
++        /// <summary>Clear this simulation and its time backlog. Call only after initialization.</summary>
++        public void ResetSimulation()
++        {
++            if (!Enabled || _Targets == null) return;
++            ClearLodData();
++            _TimeToSimulate = 0;
++            _PreviousSubstepDeltaTime = 1f / _SimulationFrequency;
++            LastUpdateSubstepCount = LastInputSubstepCount = 0;
++            _NeedsPrewarmingThisStep = true;
++        }
+ 
+         private protected virtual int Kernel => 0;
+         private protected virtual bool SkipFlipBuffers => false;
+@@ -80,6 +94,7 @@
+             GetSubstepData(_TimeToSimulate, out var substeps, out var delta);
+ 
+             LastUpdateSubstepCount = substeps;
++            LastInputSubstepCount = 0;
+ 
+             // Even if no steps were needed this frame, the simulation still needs to advect to
+             // compensate for camera motion / water scale changes, so do a trivial substep.
+@@ -152,7 +167,7 @@
+                 // Only add forces if we did a step.
+                 if (delta > 0f)
+                 {
+-                    SubmitDraws(buffer, Inputs, target);
++                    if (SubmitDraws(buffer, Inputs, target)) LastInputSubstepCount++;
+                 }
+ 
+                 // The very first step since being enabled.
+--- a/Runtime/Shaders/Data/UpdateDynamicWaves.compute
++++ b/Runtime/Shaders/Data/UpdateDynamicWaves.compute
+@@ -64,7 +64,7 @@
+     const float dt = _Crest_SimDeltaTime;
+ 
+     // Clamp based on my main man Courant
+-    c = min( c, _Crest_CourantNumber * gridSize / dt );
++    if (dt > 0.0) c = min(c, _Crest_CourantNumber * gridSize / dt);
+ 
+     const half waterDepth = Cascade::MakeDepth(sliceIndex).SampleSignedDepthFromSeaLevel(worldPosXZ) +
+         Cascade::MakeLevel(sliceIndex).SampleLevel(worldPosXZ);
+@@ -86,6 +86,9 @@
+     const float edgeFeather = 0.1;
+     float weightEdge = saturate(min(distToEdge.x, distToEdge.y) / edgeFeather);
+     weightEdge = lerp(0.95, 1.0, weightEdge);
++    // Preserve the original attenuation at 60 Hz, normalize it by simulated time,
++    // and freeze boundary absorption when the time provider is paused (dt == 0).
++    weightEdge = pow(weightEdge, max(0.0, dt) * 60.0);
+ 
+     // compute axes of laplacian kernel - rotated every frame
+     const float e = cascadeSource._OneOverResolution;
