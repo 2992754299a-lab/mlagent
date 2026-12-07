@@ -53,6 +53,9 @@ namespace USV.Simulation
         [InspectorName("启用水阻 (Enable Resistance)")]
         [Tooltip("首次加入时默认关闭，保留仅浮力对照。开启后，湿采样点阻力自然产生阻力矩。")]
         public bool enableResistance;
+        [InspectorName("海流环境 (Current Environment)")]
+        [Tooltip("场景的海流来源。未绑定或关闭时使用零背景流速。")]
+        public MarineEnvironment currentEnvironment;
         [InspectorName("线性水阻系数 (1/s，X / Y / Z)")]
         [Tooltip("本地 X 为侧向、Y 为上下、Z 为前后。旧场景初值，尚未实船标定。")]
         public Vector3 linearResistance = new(3f, 6f, 0.5f);
@@ -201,8 +204,10 @@ namespace USV.Simulation
             buoyancyTorque = load.Torque;
             if (enableResistance)
             {
+                Vector3 current = currentEnvironment != null && currentEnvironment.isActiveAndEnabled
+                    ? currentEnvironment.CurrentVelocity : Vector3.zero;
                 VesselLoad resistance = CalculateResistance(state, hull.WetSamples,
-                    linearResistance, quadraticResistance);
+                    linearResistance, quadraticResistance, current);
                 resistanceForce = resistance.Force;
                 resistanceTorque = resistance.Torque;
                 load.Add(resistance);
@@ -246,7 +251,7 @@ namespace USV.Simulation
         /// </summary>
         public static VesselLoad CalculateResistance(VesselState state,
             System.Collections.Generic.IReadOnlyList<HullBuoyancy.WetSample> wetSamples,
-            Vector3 linear, Vector3 quadratic)
+            Vector3 linear, Vector3 quadratic, Vector3 backgroundCurrent = default)
         {
             var load = new VesselLoad();
             Quaternion toLocal = Quaternion.Inverse(state.Rotation);
@@ -255,7 +260,8 @@ namespace USV.Simulation
             for (int i = 0; i < wetSamples.Count; i++)
             {
                 var sample = wetSamples[i];
-                Vector3 velocity = toLocal * (state.PointVelocity(sample.Position) - sample.WaterVelocity);
+                Vector3 waterVelocity = backgroundCurrent + sample.WaterVelocity;
+                Vector3 velocity = toLocal * (state.PointVelocity(sample.Position) - waterVelocity);
                 Vector3 signedSquare = Vector3.Scale(velocity,
                     new Vector3(Mathf.Abs(velocity.x), Mathf.Abs(velocity.y), Mathf.Abs(velocity.z)));
                 Vector3 localForce = -sample.DisplacedMass *

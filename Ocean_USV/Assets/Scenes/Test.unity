@@ -119,6 +119,131 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &831269882
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 831269886}
+  - component: {fileID: 831269883}
+  - component: {fileID: 831269884}
+  - component: {fileID: 831269885}
+  m_Layer: 0
+  m_Name: "\u6D77\u6D0B\u73AF\u5883"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &831269883
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 831269882}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 085102b22c9547445b368de9c66dfe67, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.MarineEnvironment
+  windSpeedMps: 10
+  windHeadingDegrees: 0
+  currentSpeedMps: 0.8
+  currentHeadingDegrees: 0
+--- !u!182 &831269884
+WindZone:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 831269882}
+  m_Enabled: 1
+  m_Mode: 0
+  m_Radius: 20
+  m_WindMain: 1
+  m_WindTurbulence: 1
+  m_WindPulseMagnitude: 0.5
+  m_WindPulseFrequency: 0.01
+--- !u!114 &831269885
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 831269882}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0318a865e1b0aed4ba09116cdfad62e1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.CrestWindDriver
+--- !u!4 &831269886
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 831269882}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -3.06919, y: 0.37737, z: 0.3047}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1244741031
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1244741033}
+  - component: {fileID: 1244741032}
+  m_Layer: 0
+  m_Name: "\u6CE2\u6D6A\u8BA1"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1244741032
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1244741031}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 02b199682dca07a4689ae5f871e301a9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.WaveGauge
+  water: {fileID: 6416146651096271339}
+  environment: {fileID: 831269883}
+  gerstner: {fileID: 8540615463242351601}
+  warmupSeconds: 10
+  recordSeconds: 180
+--- !u!4 &1244741033
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1244741031}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -3.23528, y: 0.33068, z: 0.70129}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &1752235326 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7226399336930607204, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
@@ -135,7 +260,7 @@ GameObject:
   - component: {fileID: 1950757056}
   - component: {fileID: 1950757055}
   m_Layer: 0
-  m_Name: ShallowBay_DepthProbe
+  m_Name: "\u5CB8\u6CE1\u6CAB\u8FB9"
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -148,7 +273,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1950757054}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 70deb49b538e247b9ab1bf7773d16809, type: 3}
   m_Name: 
@@ -326,13 +451,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2741655911457191879}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.06435777, y: 0.93472403, z: -0.26752606, w: 0.22489733}
-  m_LocalPosition: {x: -158.92725, y: 78.67504, z: 141.19789}
+  m_LocalRotation: {x: -0.010926159, y: 0.97119415, z: 0.045373593, w: 0.23367468}
+  m_LocalPosition: {x: -99.7, y: 0.3, z: 37.1}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 12.047001, y: 91, z: 0}
+  m_LocalEulerAnglesHint: {x: -5.35, y: 152.943, z: -0.001}
 --- !u!1 &1531742534257250679
 GameObject:
   m_ObjectHideFlags: 0
@@ -876,7 +1001,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2741655911457191879}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7c0bccaa30631446891d9da26fb6bfec, type: 3}
   m_Name: 
@@ -894,7 +1019,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2741655911457191879}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 37330e43f019941fcb1368f1db1be0ac, type: 3}
   m_Name: 
@@ -1062,7 +1187,7 @@ MonoBehaviour:
   _Version: 1
   _Camera: {fileID: 3792687524669358777}
   _TimeProvider: {fileID: 0}
-  _WindZone: {fileID: 0}
+  _WindZone: {fileID: 831269884}
   _OverrideWindZoneWindSpeed: 0
   _WindSpeed: 150
   _OverrideWindZoneWindDirection: 0
@@ -1169,7 +1294,7 @@ MonoBehaviour:
         _Version: 0
         _Enabled: 1
         _Layer: 4
-        _Material: {fileID: 2100000, guid: 4a5cbd865f672664e84a8599edcff1cf, type: 2}
+        _Material: {fileID: 2100000, guid: af470e3f2b721904494ce831f86893f1, type: 2}
         _VolumeMaterial: {fileID: 0}
         _ChunkTemplate: {fileID: 1516456258233481520, guid: 17840562212c147d6bdb5144d35bc442, type: 3}
         _CastShadows: 0
@@ -1460,7 +1585,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: WaveHarmonic.Crest::WaveHarmonic.Crest.ShapeGerstner
   _Mode: 5
-  _Weight: 0.1
+  _Weight: 0.2
   _Queue: 0
   _Blend: 1
   _FeatherWidth: 0.1
@@ -1471,9 +1596,9 @@ MonoBehaviour:
   _Spectrum: {fileID: 11400000, guid: 6cf26210aba5d404eac949a67f426759, type: 2}
   _EvaluateSpectrumAtRunTimeEveryFrame: 1
   _RespectShallowWaterAttenuation: 1
-  _OverrideGlobalWindDirection: 1
+  _OverrideGlobalWindDirection: 0
   _WaveDirectionHeadingAngle: 180
-  _OverrideGlobalWindSpeed: 1
+  _OverrideGlobalWindSpeed: 0
   _WindSpeed: 150
   _Resolution: 32
   _DrawSlicesInEditor: 0
@@ -1524,6 +1649,10 @@ PrefabInstance:
       propertyPath: water
       value: 
       objectReference: {fileID: 6416146651096271339}
+    - target: {fileID: 4190643202461922403, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
+      propertyPath: currentEnvironment
+      value: 
+      objectReference: {fileID: 831269883}
     - target: {fileID: 4563570344301993844, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
       propertyPath: m_Enabled
       value: 1
@@ -1577,7 +1706,8 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: 287410235125779387, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
@@ -1801,3 +1931,5 @@ SceneRoots:
   - {fileID: 8932679771841322563}
   - {fileID: 1484493696803109382}
   - {fileID: 1950757056}
+  - {fileID: 831269886}
+  - {fileID: 1244741033}

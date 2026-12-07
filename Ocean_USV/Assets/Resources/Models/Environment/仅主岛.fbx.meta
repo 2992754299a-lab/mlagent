@@ -1,29 +1,9 @@
 fileFormatVersion: 2
-guid: 7ecbcc24403ae8640a18779015089b80
+guid: 5a4dae7307b71754cab1144cec70d308
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects:
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: Island Canyon Mountains
-    second: {fileID: 2100000, guid: d9c93cb2788193347b775d4a5ed63a5b, type: 2}
-  - first:
-      type: UnityEngine:Texture2D
-      assembly: UnityEngine.CoreModule
-      name: BaseColor_Map
-    second: {fileID: 2800000, guid: b27fe41bdb3935846951d726af9714e9, type: 3}
-  - first:
-      type: UnityEngine:Texture2D
-      assembly: UnityEngine.CoreModule
-      name: Normal Map_0
-    second: {fileID: 2800000, guid: 90948269561688544b81b22ea807c12c, type: 3}
-  - first:
-      type: UnityEngine:Texture2D
-      assembly: UnityEngine.CoreModule
-      name: Roughness Map_0
-    second: {fileID: 2800000, guid: 152b54d7738564a46ae75f90df434181, type: 3}
+  externalObjects: {}
   materials:
     materialImportMode: 2
     materialName: 0
