@@ -121,11 +121,17 @@ namespace USV.Simulation
         private float actualYawTorque;
         [SerializeField, InspectorName("重心处海流 (m/s，世界坐标)")]
         private Vector3 centerCurrentVelocity;
+        [SerializeField, InspectorName("船体绝对速度 (m/s，世界坐标)")]
+        private Vector3 worldVelocity;
+        [SerializeField, InspectorName("船体水平航速 (m/s)")]
+        private float horizontalSpeed;
 
         public Vector2 Command => command;
         public float ActualThrust => actualThrust;
         public float ActualYawTorque => actualYawTorque;
         public Vector3 CenterCurrentVelocity => centerCurrentVelocity;
+        public Vector3 WorldVelocity => worldVelocity;
+        public float HorizontalSpeed => horizontalSpeed;
         private float filteredThrust, filteredYawTorque;
         private Rigidbody body;
         private HullBuoyancy hull;
@@ -205,6 +211,8 @@ namespace USV.Simulation
             buoyancyForce = buoyancyTorque = Vector3.zero;
             resistanceForce = resistanceTorque = Vector3.zero;
             centerCurrentVelocity = Vector3.zero;
+            worldVelocity = Vector3.zero;
+            horizontalSpeed = 0f;
         }
 
         private void FixedUpdate()
@@ -215,10 +223,14 @@ namespace USV.Simulation
             resistanceForce = resistanceTorque = Vector3.zero;
             actualThrust = actualYawTorque = 0f;
             centerCurrentVelocity = Vector3.zero;
+            worldVelocity = Vector3.zero;
+            horizontalSpeed = 0f;
             hull.ClearWaterState();
             if (body.isKinematic || !hull.isActiveAndEnabled) { ResetPropulsionOutput(); return; }
             if (body.centerOfMass != localCenterOfMass) body.centerOfMass = localCenterOfMass;
             var state = new VesselState(body);
+            worldVelocity = SanitizeVector(state.Velocity);
+            horizontalSpeed = new Vector2(worldVelocity.x, worldVelocity.z).magnitude;
             Vector3[] positions = hull.GetQueryPositions(state);
             if (positions == null) { enabled = false; return; }
             if (!surface.TryReadBatch(positions)) { ResetPropulsionOutput(); return; }

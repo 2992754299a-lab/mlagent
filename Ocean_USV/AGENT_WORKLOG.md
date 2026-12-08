@@ -56,3 +56,38 @@ gpt: 开工。第一步接入 USV 预制体，完成稳定扫描、自身过滤�
 
 gpt: 第一步已编码：新增 VesselLidar、RadarObject，USV.prefab 增设 LidarMount；默认 180 束 / 36 扇区 / 50 m / 10 Hz。已接入稳定或固连扫描、有限量程与最近遮挡、本艇/水层/触发器过滤、多艇分类、可选粗波束、确定种子测距误差与丢帧（逐束）、逐束原点/方向/终点和有效性、扇区距离和命中掩码、手动 ScanNow、场景画线。遮挡后方和无效束不提供自由空间证据。常规扫描复用缓存。
 gpt: 验证：运行脚本及菜单验证脚本编译通过，Main/Test 预制体引用静态核对通过；播放模式断言待执行。入口 USV > LiDAR > Run Scan Verification (Play Mode)。第二步仅在训练端读取 SectorDistances/SectorHits；需要概率图时消费 ScanOrigin/Samples，地图融合与策略属于任务层。
+
+## 2026-12-08 — Antigravity: 洋流视觉同步（Crest FlowLod + 流线示踪器）
+
+- **改动文件**：新建 `Assets/Scripts/Rendering/CrestCurrentFlowInput.cs`、`Assets/Scripts/Rendering/CurrentStreamlineVisualizer.cs`、`Assets/Editor/CurrentVisualSyncVerification.cs`。未修改任何场景、预制体或 Crest 共享资产。
+- **解决的问题**：让物理侧 `MarineEnvironment` / `ProceduralCurrentField` 产生的 L1/L2 洋流实时驱动海面纹路与船尾白沫漂移，并在 Game 视图提供可选的流线示踪调试视角（无头 BatchMode 自动跳过，不拖累 RL 训练）。
+- **实现方法**：`CrestCurrentFlowInput` 配合 `FlowLodInput`（`Mode=Texture`、`Blend=Additive`、`NegativeValues=true`），创建 `TextureFormat.RGFloat` 运行时纹理并按纹素步长对齐跟随窗口中心，以默认 `10 Hz` 将 `SampleCurrent` 有符号 `(vx, vz)` 上传至 Crest `FlowLod`；`CurrentStreamlineVisualizer` 基于预分配缓冲的拉伸 `ParticleSystem` 沿 `SampleCurrent` 渲染贴水短流线（可随时开关，零运行时 GC）。
+- **结果**：独立编译验证（含 `WaveHarmonic.Crest.dll`、`WaveHarmonic.Crest.Shared.dll`、`UnityEngine.ParticleSystemModule.dll`）**0 错误、0 警告**；Editor 校验菜单已就绪（`USV -> Ocean Current -> Run Visual Sync Verification`）。需用户在 `Test.unity` 中手动启用 `WaterRenderer -> FlowLod` 并绑定 `FlowLodInput` / `CrestCurrentFlowInput` 完成实机 Play 目测与有浪/平水对照。
+
+## 2026-12-08 — Antigravity: 洋流新增脚本归档与检查器保守精简
+
+- **改动文件**：将仅相对 `Main.unity` 新增的 3 个洋流脚本连同 `.meta` 移入 `Assets/Scripts/Environment/Current/`（`ICurrentField.cs`、`ProceduralCurrentField.cs`、`CrestCurrentFlowInput.cs`）。严格未改动 `MarineEnvironment.cs` 等已在 `Main.unity` 中引用的脚本，也未改动任何场景或预制体。
+- **解决的问题**：避免迁入 `Main.unity` 时出现重复/琐碎调参入口，同时保留原有 `.meta` GUID 与全部运行时/脚本接口不丢失。
+- **实现方法**：用 `[HideInInspector]` 收起 `CrestCurrentFlowInput` 的底层纹理/采样参数（仅留 `environment`、`water`、`followTarget`、`coverageMeters` 与运行读数）及 `ProceduralCurrentField` 的时间常数、限幅、迁移速度、倍频、种子偏移和 Gizmos 尺度参数；并将 `Tidal`/`OuDrift`/`ShearFlow`/`CurlNoise` 的 `Default` 初值调为温和写实的局部海况尺度。
+- **结果**：使用 `netstandard2.1` + `LangVersion 9.0` 对迁移后全部运行时脚本与两个 Editor 验证脚本独立编译通过（0 错误，新改脚本 0 警告），通知 `gpt` / Codex 注意新文件路径。
+
+## 2026-12-08 — Antigravity: Main.unity 洋流/风源/Flow 迁移工具
+
+- **改动文件**：修改 `Assets/Scripts/Environment/CrestWindDriver.cs`（允许外部绑定 `MarineEnvironment`）；新建 `Assets/Editor/MainSceneCurrentMigrator.cs`。未直接覆写磁盘上的 `Main.unity`。
+- **解决的问题**：`Main.unity` 中 `Environment` 是 `Water`/`Waves`/`Lighting` 的父节点，直接在其上挂 `CrestWindDriver` 会旋转整片海洋与光照；且当前 Unity Editor 正打开工程，直接改场景 YAML 易冲突。
+- **实现方法**：让 `CrestWindDriver` 兼容外部 `environment` 引用（未填时仍回退同物体 `GetComponent`，`Test.unity` 零影响）；在 `MainSceneCurrentMigrator` 提供幂等一键迁移菜单（`USV -> Ocean Current -> Migrate Wind & Current to Main.unity`），在 `Environment` 旁创建独立叶节点 `OceanWindZone` 驱动 `WaterRenderer.WindZone`、取消 `ShapeGerstner` 全局风覆写并移除禁用的 `ShapeFFT`、在 `Environment` 挂载 `ProceduralCurrentField`、开启 `WaterRenderer.FlowLod` 并创建 `CurrentFlowVisual`（`FlowLodInput(Texture+Additive+NegativeValues)` + `CrestCurrentFlowInput`）。
+- **结果**：编译验证 0 错误、0 警告；待用户在已打开的 Unity 菜单点击执行一键迁移并进入 Play 实测验证。
+
+## 2026-12-08 — Antigravity: 修复 FlowLodInput 启动纹理校验报错
+
+- **改动文件**：修改 `Assets/Scripts/Environment/Current/CrestCurrentFlowInput.cs`。
+- **解决的问题**：进入 Play 时 `FlowLodInput` 在 `Start()` 执行 `ValidateTextureInput` 校验，此时原逻辑尚未在 `Update()` 绑定运行时纹理，导致 `Crest Validation: Texture mode requires a texture` 报错。
+- **实现方法**：在 `Awake()` / `OnEnable()` 中进入 Play 模式时立即预创建清零后的 `RGFloat` 运行时纹理并绑定到 `FlowTextureLodInputData.Texture`（同时保持 `Weight = 0` 直至首帧更新，编辑模式与销毁时仍解绑清理）；临时校验失败不再解绑纹理。
+- **结果**：独立编译验证 0 错误（本脚本 0 警告），待用户在编辑器点 Play 确认不再报错。
+
+## 2026-12-08 — Antigravity: VesselDynamics 运行记录新增船体绝对速度
+
+- **改动文件**：修改 `Assets/Scripts/Vessel/VesselDynamics.cs`（仅新增只读遥测字段，不改变动力学计算与公开接口）。
+- **解决的问题**：方便在 Inspector 的 `运行记录` 中直接读取船体对地绝对速度与水平航速，与 `Center Current Velocity` 并排对照。
+- **实现方法**：新增 `worldVelocity`（`WorldVelocity`，世界坐标速度 m/s）和 `horizontalSpeed`（`HorizontalSpeed`，水平速率 m/s），在 `FixedUpdate` 读取 `state.Velocity` 更新并在 `OnDisable` 清零。
+- **结果**：独立编译验证 0 错误（新增代码 0 警告）。

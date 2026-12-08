@@ -30,9 +30,9 @@ namespace USV.Simulation
             public static TidalCurrentConfig Default => new TidalCurrentConfig
             {
                 enabled = false,
-                amplitudeMps = 0.3f,
+                amplitudeMps = 0.2f,
                 headingDegrees = 90f,
-                periodSeconds = 60f,
+                periodSeconds = 1800f,
                 phaseRadians = 0f
             };
         }
@@ -42,28 +42,28 @@ namespace USV.Simulation
         {
             [InspectorName("启用 OU 慢变漂移")]
             public bool enabled;
-            [Min(0.1f), InspectorName("流速时间常数 τ_v (s)")]
+            [HideInInspector, Min(0.1f)]
             public float speedTauSeconds;
             [Min(0f), InspectorName("流速稳态标准差 σ_v (m/s)")]
             public float speedSigmaMps;
-            [Min(0f), InspectorName("流速漂移限幅 (m/s)")]
+            [HideInInspector, Min(0f)]
             public float maxSpeedDeltaMps;
-            [Min(0.1f), InspectorName("流向时间常数 τ_β (s)")]
+            [HideInInspector, Min(0.1f)]
             public float headingTauSeconds;
             [Min(0f), InspectorName("流向稳态标准差 σ_β (°)")]
             public float headingSigmaDegrees;
-            [Min(0f), InspectorName("流向漂移限幅 (°)")]
+            [HideInInspector, Min(0f)]
             public float maxHeadingDeltaDegrees;
 
             public static OuDriftConfig Default => new OuDriftConfig
             {
                 enabled = false,
-                speedTauSeconds = 20f,
-                speedSigmaMps = 0.15f,
-                maxSpeedDeltaMps = 0.5f,
-                headingTauSeconds = 30f,
-                headingSigmaDegrees = 15f,
-                maxHeadingDeltaDegrees = 45f
+                speedTauSeconds = 60f,
+                speedSigmaMps = 0.06f,
+                maxSpeedDeltaMps = 0.2f,
+                headingTauSeconds = 120f,
+                headingSigmaDegrees = 8f,
+                maxHeadingDeltaDegrees = 20f
             };
         }
 
@@ -90,16 +90,16 @@ namespace USV.Simulation
             public float widthMeters;
             [InspectorName("中心偏移 (Local X, Z)")]
             public Vector2 originOffsetXZ;
-            [InspectorName("横向缓慢迁移速度 (m/s)")]
+            [HideInInspector]
             public float lateralDriftSpeedMps;
 
             public static ShearFlowConfig Default => new ShearFlowConfig
             {
                 enabled = false,
-                profile = Profile.Tanh,
-                peakSpeedMps = 0.8f,
+                profile = Profile.GaussianJet,
+                peakSpeedMps = 0.3f,
                 headingDegrees = 90f,
-                widthMeters = 2f,
+                widthMeters = 25f,
                 originOffsetXZ = Vector2.zero,
                 lateralDriftSpeedMps = 0f
             };
@@ -118,7 +118,7 @@ namespace USV.Simulation
             [InspectorName("峰值切向流速 (m/s)")]
             [Tooltip("正值表示从 +Y 俯视顺时针旋转（对应 Unity +Y 正偏航）。")]
             public float peakSpeedMps;
-            [InspectorName("涡心平移速度 (m/s, X, Z)")]
+            [HideInInspector]
             public Vector2 driftVelocityXZ;
         }
 
@@ -131,20 +131,20 @@ namespace USV.Simulation
             public float amplitudeMps;
             [Min(0.5f), InspectorName("特征涡尺度 (m)")]
             public float spatialScaleMeters;
-            [Range(1, 3), InspectorName("倍频层数 (Octaves)")]
+            [HideInInspector, Range(1, 3)]
             public int octaves;
             [Min(0f), InspectorName("时间演化速率")]
             public float timeScale;
-            [InspectorName("种子偏移")]
+            [HideInInspector]
             public int seedOffset;
 
             public static CurlNoiseConfig Default => new CurlNoiseConfig
             {
                 enabled = false,
-                amplitudeMps = 0.4f,
-                spatialScaleMeters = 12f,
-                octaves = 2,
-                timeScale = 0.05f,
+                amplitudeMps = 0.1f,
+                spatialScaleMeters = 40f,
+                octaves = 1,
+                timeScale = 0.01f,
                 seedOffset = 0
             };
         }
@@ -218,9 +218,9 @@ namespace USV.Simulation
         public bool useLocalCoordinates = true;
         [InspectorName("随机种子")]
         public int randomSeed = 12345;
-        [Min(0f), InspectorName("合流速度上限 (m/s，0 不限)")]
+        [HideInInspector, Min(0f)]
         public float maxTotalSpeedMps = 5f;
-        [InspectorName("在 FixedUpdate 自动推进动态流态")]
+        [HideInInspector]
         public bool autoStepInFixedUpdate = true;
 
         [Header("L1：全局时变流层")]
@@ -236,11 +236,11 @@ namespace USV.Simulation
         [Header("调试可视化 (Scene Gizmos)")]
         [InspectorName("选中时绘制流场箭头")]
         public bool showGizmos = true;
-        [Min(2f), InspectorName("Gizmos 范围半径 (m)")]
+        [HideInInspector, Min(2f)]
         public float gizmoGridExtent = 12f;
-        [Min(0.5f), InspectorName("Gizmos 网格间距 (m)")]
+        [HideInInspector, Min(0.5f)]
         public float gizmoGridStep = 2f;
-        [Min(0.1f), InspectorName("Gizmos 箭头缩放")]
+        [HideInInspector, Min(0.1f)]
         public float gizmoArrowScale = 1.2f;
 
         [Header("运行记录（由脚本更新）")]

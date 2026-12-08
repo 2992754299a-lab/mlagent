@@ -124,6 +124,158 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 6728750228243580629, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
   m_PrefabInstance: {fileID: 8932679771841322563}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1107747797
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1107747800}
+  - component: {fileID: 1107747798}
+  - component: {fileID: 1107747799}
+  m_Layer: 0
+  m_Name: OceanWindZone
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!182 &1107747798
+WindZone:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1107747797}
+  m_Enabled: 1
+  m_Mode: 0
+  m_Radius: 20
+  m_WindMain: 1
+  m_WindTurbulence: 1
+  m_WindPulseMagnitude: 0.5
+  m_WindPulseFrequency: 0.01
+--- !u!114 &1107747799
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1107747797}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0318a865e1b0aed4ba09116cdfad62e1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.CrestWindDriver
+  environment: {fileID: 4311237070054233886}
+--- !u!4 &1107747800
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1107747797}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6774097091044101364}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1182824451
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1182824452}
+  - component: {fileID: 1182824454}
+  - component: {fileID: 1182824453}
+  m_Layer: 0
+  m_Name: CurrentFlowVisual
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1182824452
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1182824451}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 6774097091044101364}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1182824453
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1182824451}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e855b6aef56d3af459464bc518350e73, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.CrestCurrentFlowInput
+  environment: {fileID: 4311237070054233886}
+  water: {fileID: 6416146651096271339}
+  followTarget: {fileID: 1752235326}
+  coverageMeters: 120
+  followTargetEnabled: 1
+  manageTransformFootprint: 1
+  textureResolution: 64
+  updateRateHz: 10
+  visualSpeedScale: 1
+  edgeFeatherWidth: 0.1
+  disableInBatchMode: 1
+  status: "\u7F16\u8F91\u6A21\u5F0F\uFF1A\u672A\u5199\u5165 Flow"
+  centerFlowVelocity: {x: 0, y: 0}
+  maxSampledSpeed: 0
+  uploadCount: 0
+--- !u!114 &1182824454
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1182824451}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0cdc7659b2c244dbbb625ccd8ae65ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: WaveHarmonic.Crest::WaveHarmonic.Crest.FlowLodInput
+  _Mode: 6
+  _Weight: 0
+  _Queue: 0
+  _Blend: 1
+  _FeatherWidth: 0.1
+  _FollowHorizontalWaveMotion: 0
+  _Data:
+    rid: 8609863428952293443
+  _DrawBounds: 0
+  _Version: 0
+  references:
+    version: 2
+    RefIds:
+    - rid: 8609863428952293443
+      type: {class: FlowTextureLodInputData, ns: WaveHarmonic.Crest, asm: WaveHarmonic.Crest}
+      data:
+        _Input: {fileID: 1182824454}
+        _Texture: {fileID: 0}
+        _Multiplier: {x: 1, y: 1, z: 1, w: 1}
+        _NegativeValues: 1
 --- !u!4 &1752235326 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7226399336930607204, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
@@ -337,7 +489,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 4087084808835359239}
-  - component: {fileID: 3694865274988121026}
   - component: {fileID: 8540615463242351601}
   m_Layer: 4
   m_Name: Waves
@@ -735,53 +886,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2852914709034850357}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &3694865274988121026
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1531742534257250679}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 88bb6e05d83b64105a4d8cbd478f5916, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  _Mode: 5
-  _Weight: 1
-  _Queue: 0
-  _Blend: 1
-  _FeatherWidth: 0.1
-  _FollowHorizontalWaveMotion: 0
-  _Data:
-    rid: -2
-  _DrawBounds: 0
-  _Spectrum: {fileID: 11400000, guid: f2a9a189b419f79409192a2d20455d27, type: 2}
-  _EvaluateSpectrumAtRunTimeEveryFrame: 1
-  _RespectShallowWaterAttenuation: 1
-  _OverrideGlobalWindDirection: 1
-  _WaveDirectionHeadingAngle: 180
-  _OverrideGlobalWindSpeed: 1
-  _WindSpeed: 150
-  _Resolution: 32
-  _DrawSlicesInEditor: 0
-  _AlphaSource: 0
-  _OverrideGlobalWindTurbulence: 1
-  _WindTurbulence: 0.145
-  _WindAlignment: 0
-  _TimeLoopLength: 32
-  _MaximumVerticalDisplacement: 10
-  _MaximumHorizontalDisplacement: 15
-  _EnableBakedCollision: 0
-  _TimeResolution: 4
-  _SmallestWavelengthRequired: 2
-  _BakedTimeLoopLength: 32
-  _Version: 2
-  references:
-    version: 2
-    RefIds:
-    - rid: -2
-      type: {class: , ns: , asm: }
 --- !u!20 &3792687524669358777
 Camera:
   m_ObjectHideFlags: 0
@@ -858,6 +962,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2852914709034850357}
   - component: {fileID: 4311237070054233886}
+  - component: {fileID: 4311237070054233887}
   m_Layer: 0
   m_Name: Environment
   m_TagString: Untagged
@@ -879,8 +984,64 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.MarineEnvironment
   windSpeedMps: 5
   windHeadingDegrees: 0
-  currentSpeedMps: 0
+  currentSpeedMps: 0.4
   currentHeadingDegrees: 0
+  proceduralCurrent: {fileID: 0}
+  enableWindDrift: 1
+  windDriftFactor: 0.025
+  windDriftAngleOffsetDegrees: 15
+--- !u!114 &4311237070054233887
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4311237070054233885}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6a55ea951ed81e74a8b0f4f056194d93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.ProceduralCurrentField
+  useLocalCoordinates: 1
+  randomSeed: 12345
+  maxTotalSpeedMps: 5
+  autoStepInFixedUpdate: 1
+  tidalCurrent:
+    enabled: 1
+    amplitudeMps: 0.15
+    headingDegrees: 90
+    periodSeconds: 44714
+    phaseRadians: 0
+  ouDrift:
+    enabled: 1
+    speedTauSeconds: 60
+    speedSigmaMps: 0.04
+    maxSpeedDeltaMps: 0.2
+    headingTauSeconds: 120
+    headingSigmaDegrees: 5
+    maxHeadingDeltaDegrees: 20
+  shearFlow:
+    enabled: 0
+    profile: 1
+    peakSpeedMps: 0.3
+    headingDegrees: 90
+    widthMeters: 25
+    originOffsetXZ: {x: 0, y: 0}
+    lateralDriftSpeedMps: 0
+  vortices: []
+  curlNoise:
+    enabled: 1
+    amplitudeMps: 0.1
+    spatialScaleMeters: 12
+    octaves: 1
+    timeScale: 0.005
+    seedOffset: 0
+  showGizmos: 1
+  gizmoGridExtent: 12
+  gizmoGridStep: 2
+  gizmoArrowScale: 1.2
+  currentOuSpeedDeltaMps: 0
+  currentOuHeadingDeltaDegrees: 0
 --- !u!114 &4638991617895824967
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1074,7 +1235,7 @@ MonoBehaviour:
   _Version: 1
   _Camera: {fileID: 3792687524669358777}
   _TimeProvider: {fileID: 0}
-  _WindZone: {fileID: 0}
+  _WindZone: {fileID: 1107747798}
   _OverrideWindZoneWindSpeed: 0
   _WindSpeed: 150
   _OverrideWindZoneWindDirection: 0
@@ -1256,7 +1417,7 @@ MonoBehaviour:
     - rid: 162836781179600917
       type: {class: FlowLod, ns: WaveHarmonic.Crest, asm: WaveHarmonic.Crest}
       data:
-        _Enabled: 0
+        _Enabled: 1
         _OverrideResolution: 1
         _Resolution: 128
         _TextureFormatMode: 100
@@ -1402,6 +1563,8 @@ Transform:
   m_Children:
   - {fileID: 2852914709034850357}
   - {fileID: 1261712527993053542}
+  - {fileID: 1107747800}
+  - {fileID: 1182824452}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &6777837556949561142
@@ -1483,9 +1646,9 @@ MonoBehaviour:
   _Spectrum: {fileID: 11400000, guid: 6cf26210aba5d404eac949a67f426759, type: 2}
   _EvaluateSpectrumAtRunTimeEveryFrame: 1
   _RespectShallowWaterAttenuation: 1
-  _OverrideGlobalWindDirection: 1
+  _OverrideGlobalWindDirection: 0
   _WaveDirectionHeadingAngle: 180
-  _OverrideGlobalWindSpeed: 1
+  _OverrideGlobalWindSpeed: 0
   _WindSpeed: 150
   _Resolution: 32
   _DrawSlicesInEditor: 0
