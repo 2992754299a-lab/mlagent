@@ -131,6 +131,7 @@ GameObject:
   - component: {fileID: 831269883}
   - component: {fileID: 831269884}
   - component: {fileID: 831269885}
+  - component: {fileID: 831269887}
   m_Layer: 0
   m_Name: "\u6D77\u6D0B\u73AF\u5883"
   m_TagString: Untagged
@@ -150,10 +151,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 085102b22c9547445b368de9c66dfe67, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.MarineEnvironment
-  windSpeedMps: 10
+  windSpeedMps: 0
   windHeadingDegrees: 0
-  currentSpeedMps: 0.8
+  currentSpeedMps: 0.4
   currentHeadingDegrees: 0
+  proceduralCurrent: {fileID: 0}
+  enableWindDrift: 1
+  windDriftFactor: 0.025
+  windDriftAngleOffsetDegrees: 15
 --- !u!182 &831269884
 WindZone:
   m_ObjectHideFlags: 0
@@ -189,12 +194,69 @@ Transform:
   m_GameObject: {fileID: 831269882}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -3.06919, y: 0.37737, z: 0.3047}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &831269887
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 831269882}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6a55ea951ed81e74a8b0f4f056194d93, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.ProceduralCurrentField
+  useLocalCoordinates: 1
+  randomSeed: 12345
+  maxTotalSpeedMps: 5
+  autoStepInFixedUpdate: 1
+  tidalCurrent:
+    enabled: 0
+    amplitudeMps: 0.15
+    headingDegrees: 90
+    periodSeconds: 44714
+    phaseRadians: 0
+  ouDrift:
+    enabled: 1
+    speedTauSeconds: 60
+    speedSigmaMps: 0.04
+    maxSpeedDeltaMps: 0.5
+    headingTauSeconds: 120
+    headingSigmaDegrees: 5
+    maxHeadingDeltaDegrees: 45
+  shearFlow:
+    enabled: 0
+    profile: 0
+    peakSpeedMps: 1
+    headingDegrees: 90
+    widthMeters: 12
+    originOffsetXZ: {x: 0, y: 0}
+    lateralDriftSpeedMps: 0
+  vortices:
+  - enabled: 0
+    centerXZ: {x: 0, y: 0}
+    coreRadiusMeters: 2.5
+    peakSpeedMps: 1
+    driftVelocityXZ: {x: 0, y: 0}
+  curlNoise:
+    enabled: 1
+    amplitudeMps: 0.1
+    spatialScaleMeters: 12
+    octaves: 1
+    timeScale: 0.005
+    seedOffset: 0
+  showGizmos: 1
+  gizmoGridExtent: 12
+  gizmoGridStep: 2
+  gizmoArrowScale: 1.2
+  currentOuSpeedDeltaMps: 0
+  currentOuHeadingDeltaDegrees: 0
 --- !u!1 &1244741031
 GameObject:
   m_ObjectHideFlags: 0
@@ -451,13 +513,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2741655911457191879}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.010926159, y: 0.97119415, z: 0.045373593, w: 0.23367468}
-  m_LocalPosition: {x: -99.7, y: 0.3, z: 37.1}
+  m_LocalRotation: {x: -0.006382987, y: 0.9895495, z: 0.046232034, w: 0.13643178}
+  m_LocalPosition: {x: -114.5, y: 3.9, z: 35.7}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: -5.35, y: 152.943, z: -0.001}
+  m_LocalEulerAnglesHint: {x: -5.35, y: 164.3, z: -0.001}
 --- !u!1 &1531742534257250679
 GameObject:
   m_ObjectHideFlags: 0
@@ -1585,7 +1647,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: WaveHarmonic.Crest::WaveHarmonic.Crest.ShapeGerstner
   _Mode: 5
-  _Weight: 0.2
+  _Weight: 0
   _Queue: 0
   _Blend: 1
   _FeatherWidth: 0.1
@@ -1650,6 +1712,14 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 6416146651096271339}
     - target: {fileID: 4190643202461922403, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
+      propertyPath: enableWindLoad
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4190643202461922403, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
+      propertyPath: enablePropulsion
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4190643202461922403, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
       propertyPath: currentEnvironment
       value: 
       objectReference: {fileID: 831269883}
@@ -1659,7 +1729,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7226399336930607204, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -3.2
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7226399336930607204, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
       propertyPath: m_LocalPosition.y

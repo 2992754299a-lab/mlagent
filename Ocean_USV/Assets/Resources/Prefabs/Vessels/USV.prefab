@@ -1,6 +1,6 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
---- !u!1 &287410235125779387
+--- !u!1 &73914452001101101
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -8,80 +8,57 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 3424528312755384319}
-  - component: {fileID: 8095786206577692815}
-  - component: {fileID: 7648751091974239462}
+  - component: {fileID: 73914452001101102}
+  - component: {fileID: 73914452001101103}
   m_Layer: 0
-  m_Name: SternFoam
+  m_Name: LidarMount
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!4 &3424528312755384319
+--- !u!4 &73914452001101102
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 287410235125779387}
+  m_GameObject: {fileID: 73914452001101101}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.15, z: -0.95}
-  m_LocalScale: {x: 0.35, y: 1, z: 0.6}
+  m_LocalPosition: {x: 0, y: 0.45, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 7226399336930607204}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &8095786206577692815
+--- !u!114 &73914452001101103
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 287410235125779387}
+  m_GameObject: {fileID: 73914452001101101}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 67bc7f0b9724d44ab9f0ddf0b1b5a773, type: 3}
+  m_Script: {fileID: 11500000, guid: 77a72b2952664560b14dbcf16d899399, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: WaveHarmonic.Crest::WaveHarmonic.Crest.FoamLodInput
-  _Mode: 6
-  _Weight: 0
-  _Queue: 0
-  _Blend: 1
-  _FeatherWidth: 0.2
-  _FollowHorizontalWaveMotion: 0
-  _Data:
-    rid: 4385848120821416000
-  _DrawBounds: 0
-  _Version: 0
-  references:
-    version: 2
-    RefIds:
-    - rid: 4385848120821416000
-      type: {class: FoamTextureLodInputData, ns: WaveHarmonic.Crest, asm: WaveHarmonic.Crest}
-      data:
-        _Input: {fileID: 8095786206577692815}
-        _Texture: {fileID: 2800000, guid: 959dd0505e2c54585865f51257daa0e3, type: 3}
-        _Multiplier: {x: 2, y: 1, z: 1, w: 1}
---- !u!114 &7648751091974239462
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 287410235125779387}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 02c189ad2492508408ebf1623c627203, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.ThrustFoamInput
-  vessel: {fileID: 4190643202461922403}
-  maximumWeight: 0
-  thrustDeadZone: 0.05
-  normalizedThrust: 0
-  inputWeight: 0
-  status: "\u7F16\u8F91\u6A21\u5F0F\uFF1A\u4E0D\u8865\u5145\u6CE1\u6CAB"
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.VesselLidar
+  stabilizeHorizon: 1
+  rayCount: 180
+  sectorCount: 36
+  maxRange: 25
+  scanIntervalSeconds: 0.1
+  castRadius: 0
+  detectionMask:
+    serializedVersion: 2
+    m_Bits: 59
+  enableNoise: 0
+  rangeNoiseMeters: 0.1
+  dropoutProbability: 0.02
+  seed: 1
+  nearestDistance: -1
+  nearestBearing: 0
 --- !u!1 &2188185331828724869
 GameObject:
   m_ObjectHideFlags: 0
@@ -323,7 +300,7 @@ Transform:
   - {fileID: 355134758720741263}
   - {fileID: 8628616372565130029}
   - {fileID: 6728750228243580629}
-  - {fileID: 3424528312755384319}
+  - {fileID: 73914452001101102}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!54 &8431591357146297321
@@ -404,6 +381,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.VesselDynamics
   localCenterOfMass: {x: 0, y: 0.15, z: -0.08}
   enableResistance: 1
+  currentEnvironment: {fileID: 0}
   linearResistance: {x: 3, y: 6, z: 0.5}
   quadraticResistance: {x: 1, y: 0, z: 0.15}
   enablePropulsion: 1
@@ -413,6 +391,14 @@ MonoBehaviour:
   yawTorque: 15
   responseTime: 0.5
   requireWaterContact: 1
+  enableWindLoad: 1
+  frontWindArea: 0.15
+  sideWindArea: 0.4
+  windDragCoefficient: 1
+  localWindPressureCenter: {x: 0, y: 0.35, z: 0}
+  apparentWind: {x: 0, y: 0, z: 0}
+  windForce: {x: 0, y: 0, z: 0}
+  windTorque: {x: 0, y: 0, z: 0}
   waterDataReady: 1
   buoyancyForce: {x: 0, y: 0, z: 0}
   buoyancyTorque: {x: 0, y: 0, z: 0}
@@ -421,6 +407,7 @@ MonoBehaviour:
   command: {x: 0, y: 0}
   actualThrust: 0
   actualYawTorque: 0
+  centerCurrentVelocity: {x: 0, y: 0, z: 0}
 --- !u!1 &8982013322841055355
 GameObject:
   m_ObjectHideFlags: 0

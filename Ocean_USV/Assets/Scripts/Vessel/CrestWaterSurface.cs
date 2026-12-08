@@ -32,8 +32,9 @@ namespace USV.Simulation
         public bool DataReady => dataReady;
         public string Status => status;
         public float[] Heights { get; private set; }
-        // 原生位移差分得到的近表面速度近似，不是波峰传播速度或完整深度流速。
-        // 背景海流由 VesselDynamics 在计算相对水速时单独叠加。
+        // 原生位移差分得到的近表面波浪运动速度近似（零均值轨道运动），不是波峰传播速度或平均海流。
+        // 边界约定：L1/L2 平均输运海流（含可选风生表层流）由 ICurrentField 统一提供，
+        // 并在 VesselDynamics 中按每个浸水采样点位置与此处波面速度线性叠加，不重复计入波浪漂移。
         public Vector3[] SurfaceVelocities { get; private set; }
 
         private int ownerId;
