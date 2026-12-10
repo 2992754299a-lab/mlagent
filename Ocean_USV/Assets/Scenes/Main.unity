@@ -276,6 +276,79 @@ MonoBehaviour:
         _Texture: {fileID: 0}
         _Multiplier: {x: 1, y: 1, z: 1, w: 1}
         _NegativeValues: 1
+--- !u!1 &1512099064
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1512099066}
+  - component: {fileID: 1512099065}
+  m_Layer: 0
+  m_Name: "\u79FB\u52A8\u969C\u788D"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1512099065
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1512099064}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff7c50f78d7a7b14a9c904d18340ed87, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::USV.Simulation.DynamicObstacleDirector
+  largeSlowPrefab: {fileID: 8960825363328158122, guid: 378e188ecc124364ea63ff5d82c1d451, type: 3}
+  mediumPatrolPrefab: {fileID: 6195069173010312584, guid: 2199cd6871fdcea46a6dd9114fead619, type: 3}
+  smallAgilePrefab: {fileID: 2671491380470061505, guid: 60fe973cadcbfb24481b31becc7d04d4, type: 3}
+  defaultShipPrefab: {fileID: 0}
+  egoTransform: {fileID: 1752235326}
+  egoRigidbody: {fileID: 2060721876}
+  marineEnvironment: {fileID: 4311237070054233886}
+  waterRenderer: {fileID: 6416146651096271339}
+  islandMask:
+    serializedVersion: 2
+    m_Bits: 8
+  arenaHalfSizeXZ: {x: 60, y: 60}
+  curriculumDifficulty: 1
+  shipCountRange: {x: 2, y: 6}
+  maxDirectedEncounters: 2
+  encounterTcpaRangeSec: {x: 8, y: 18}
+  encounterDcpaRangeMeters: {x: -4, y: 4}
+  egoReferenceSpeedMps: 1.8
+  minSpawnSeparationMeters: 14
+  minInterShipSeparationMeters: 8
+  blindWeight: 0.55
+  reactiveColregsWeight: 0.3
+  reactiveAvoidanceWeight: 0.15
+  headOnWeight: 1
+  crossingStarboardWeight: 1
+  crossingPortWeight: 1
+  overtakingWeight: 1
+  midRouteEventProbability: 0.2
+  autoResetOnStart: 1
+--- !u!4 &1512099066
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1512099064}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!4 &1752235326 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7226399336930607204, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
@@ -339,6 +412,11 @@ MonoBehaviour:
   _MaximumSpeed: 100
   _WarnOnSpeedClamp: 0
   _DebugSubsteps: 0
+--- !u!54 &2060721876 stripped
+Rigidbody:
+  m_CorrespondingSourceObject: {fileID: 8431591357146297321, guid: 5e0d01ae39943a04ebec325daa6fc038, type: 3}
+  m_PrefabInstance: {fileID: 8932679771841322563}
+  m_PrefabAsset: {fileID: 0}
 --- !u!108 &151819680702972105
 Light:
   m_ObjectHideFlags: 0
@@ -1895,6 +1973,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2464131471996186056, guid: 7bd3692b1de34374ca7024c688e616db, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -24.17
+      objectReference: {fileID: 0}
     - target: {fileID: 2488361989740329227, guid: 7bd3692b1de34374ca7024c688e616db, type: 3}
       propertyPath: m_Layer
       value: 3
@@ -1963,6 +2045,10 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6290910806811125353, guid: 7bd3692b1de34374ca7024c688e616db, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -35
+      objectReference: {fileID: 0}
     - target: {fileID: 6844137620818451869, guid: 7bd3692b1de34374ca7024c688e616db, type: 3}
       propertyPath: m_LocalPosition.z
       value: 20.2
@@ -1970,6 +2056,10 @@ PrefabInstance:
     - target: {fileID: 6850943648674407054, guid: 7bd3692b1de34374ca7024c688e616db, type: 3}
       propertyPath: m_Enabled
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7864431085072171817, guid: 7bd3692b1de34374ca7024c688e616db, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -35
       objectReference: {fileID: 0}
     - target: {fileID: 7948268596618036976, guid: 7bd3692b1de34374ca7024c688e616db, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -2050,3 +2140,4 @@ SceneRoots:
   - {fileID: 6774097091044101364}
   - {fileID: 8955559184622548566}
   - {fileID: 8932679771841322563}
+  - {fileID: 1512099066}
