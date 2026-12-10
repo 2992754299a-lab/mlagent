@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
@@ -25,6 +26,7 @@ namespace USV.Simulation.Editor
                 var plant = vessel.AddComponent<TargetShipPlant>();
                 var guide = vessel.AddComponent<TargetShipGuidance>();
                 plant.autoStep = guide.autoStep = false;
+                guide.guidance.loopRoute = false;
                 guide.ouNoise.enabled = false;
                 guide.islandMask = LayerMask.GetMask("Island");
                 PhysicsScene physics = scene.GetPhysicsScene();
@@ -33,6 +35,7 @@ namespace USV.Simulation.Editor
                 TestCurrentAndIlos(plant, guide, sea, physics);
                 TestIsland(scene, plant, guide, physics);
                 TestEncounterAndRoute(scene, plant, guide);
+                TestAppendWaypoint(plant, guide);
                 vessel.SetActive(false);
                 TestDirector(scene);
                 Debug.Log("Dynamic obstacle verification PASS");
@@ -155,16 +158,17 @@ namespace USV.Simulation.Editor
 
             var route = new[] { Vector3.zero, Vector3.forward * 80f };
             guide.SetRoute(route, 2f, 5);
+            var returnRoute = new[] { Vector3.right, Vector3.forward, Vector3.right };
+            guide.SetRoute(returnRoute, 2f, 5);
+            Check(guide.Waypoints.Count == 3 && guide.RemainingWaypoints == 2 &&
+                guide.LastWaypoint == returnRoute[0], "open route may end at its start");
+            guide.guidance.loopRoute = true;
+            CheckInvalidRoute(guide, returnRoute, returnRoute, "loop rejects a zero-length closing leg");
+            guide.guidance.loopRoute = false;
+            guide.SetRoute(route, 2f, 5);
             foreach (var invalid in new Vector3[][] { null, new[] { Vector3.zero },
-                new[] { Vector3.right, Vector3.forward, Vector3.forward + Vector3.up },
-                new[] { Vector3.right, Vector3.forward, Vector3.right } })
-            {
-                bool rejected = false;
-                try { guide.SetRoute(invalid, 0.5f, 9); }
-                catch (ArgumentException) { rejected = true; }
-                Check(rejected && guide.Waypoints.Count == 2 && guide.Waypoints[0] == route[0] &&
-                    guide.Waypoints[1] == route[1], "invalid route preserves original");
-            }
+                new[] { Vector3.right, Vector3.forward, Vector3.forward + Vector3.up } })
+                CheckInvalidRoute(guide, invalid, route, "invalid route preserves original");
 
             var contact = Create(scene, "Encounter contact");
             contact.transform.SetPositionAndRotation(Vector3.forward * 12f, Quaternion.Euler(0f, 180f, 0f));
@@ -194,19 +198,86 @@ namespace USV.Simulation.Editor
             Near(plant.CommandedRudder, 0f, 0.001f, "resume route");
         }
 
+        private static void CheckInvalidRoute(TargetShipGuidance guide, Vector3[] invalid, Vector3[] expected, string name)
+        {
+            bool rejected = false;
+            try { guide.SetRoute(invalid, 0.5f, 9); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected && guide.Waypoints.Count == expected.Length, name);
+            for (int i = 0; i < expected.Length; i++) Check(guide.Waypoints[i] == expected[i], name);
+        }
+
+        private static void TestAppendWaypoint(TargetShipPlant plant, TargetShipGuidance guide)
+        {
+            var route = new[] { Vector3.zero, Vector3.forward * 20f, Vector3.forward * 40f,
+                Vector3.forward * 60f, Vector3.forward * 80f };
+            guide.guidance.behaviorMode = TargetShipBehaviorMode.BlindRoute;
+            guide.SetRoute(route, 2f, 5);
+            Check(guide.CurrentSegmentIndex == 0 && guide.RemainingWaypoints == 4, "four destinations from route start");
+            Vector3 tail = Vector3.forward * 100f;
+            bool rejected = false;
+            try { guide.AppendWaypoint(tail, route.Length); }
+            catch (InvalidOperationException) { rejected = true; }
+            Check(rejected && guide.Waypoints.Count == route.Length && guide.LastWaypoint == route[route.Length - 1],
+                "append at capacity rejects when no waypoint has been passed");
+
+            plant.ResetState(route[1], 0f, 2f);
+            guide.StepGuidance(Dt);
+            Check(guide.CurrentSegmentIndex == 1 && guide.RemainingWaypoints == 3, "waypoint arrival advances the segment");
+
+            guide.AppendWaypoint(tail + Vector3.up, route.Length);
+            Check(guide.Waypoints.Count == route.Length && guide.CurrentSegmentIndex == 0 &&
+                guide.RemainingWaypoints == 4 && guide.LastWaypoint == tail, "append at capacity retires one passed waypoint");
+            for (int i = 1; i < route.Length; i++)
+                Check(guide.Waypoints[i - 1] == route[i], "append preserves the active leg and queued destinations");
+
+            for (int i = 2; i < route.Length; i++)
+            {
+                plant.ResetState(route[i], 0f, 2f);
+                guide.StepGuidance(Dt);
+            }
+            Check(guide.RemainingWaypoints == 1 && plant.CommandedSpeedMps > 0f, "appended leg remains navigable");
+            plant.ResetState(tail, 0f, 2f);
+            guide.StepGuidance(Dt);
+            Check(guide.RemainingWaypoints == 0 && plant.CommandedSpeedMps == 0f, "open route completes at the last waypoint");
+            plant.ResetState(route[route.Length - 1], 0f, 0f);
+            guide.StepGuidance(Dt);
+            Check(guide.RemainingWaypoints == 0 && plant.CommandedSpeedMps == 0f && plant.CommandedRudder == 0f,
+                "completed route stays stopped after drifting away from the endpoint");
+        }
+
         private static string Snapshot(DynamicObstacleDirector director)
         {
             var signature = new StringBuilder();
             foreach (var ship in director.ActiveShips)
             {
                 var guide = ship.GetComponent<TargetShipGuidance>();
-                signature.Append(ship.name).Append(JsonUtility.ToJson(ship.Kinematics))
-                    .Append(ship.PositionXZ.ToString("R")).Append(ship.HeadingDegrees.ToString("R"))
-                    .Append(JsonUtility.ToJson(guide.guidance)).Append(JsonUtility.ToJson(guide.ouNoise));
-                foreach (var point in guide.Waypoints) signature.Append(point.ToString("R"));
+                signature.AppendLine(ship.name).AppendLine(JsonUtility.ToJson(ship.Kinematics))
+                    .Append(guide.CurrentSegmentIndex).Append('|').Append(guide.RemainingWaypoints)
+                    .Append('|').Append(guide.Waypoints.Count).AppendLine()
+                    .AppendLine(JsonUtility.ToJson(guide.guidance)).AppendLine(JsonUtility.ToJson(guide.ouNoise));
+                AppendVector(signature, ship.PositionXZ);
+                AppendVector(signature, ship.GroundVelocity);
+                AppendVector(signature, ship.CurrentVelocity);
+                AppendFloat(signature, ship.HeadingDegrees);
+                AppendFloat(signature, ship.YawRateDegPerSec);
+                AppendFloat(signature, ship.SurgeSpeedMps);
+                AppendFloat(signature, ship.CommandedRudder);
+                AppendFloat(signature, ship.CommandedSpeedMps);
+                foreach (var point in guide.Waypoints) AppendVector(signature, point);
             }
             return signature.ToString();
         }
+
+        private static void AppendVector(StringBuilder signature, Vector3 value)
+        {
+            AppendFloat(signature, value.x);
+            AppendFloat(signature, value.y);
+            AppendFloat(signature, value.z);
+        }
+
+        private static void AppendFloat(StringBuilder signature, float value) =>
+            signature.Append(value.ToString("R", CultureInfo.InvariantCulture)).Append('|');
 
         private static void TestDirector(Scene scene)
         {
@@ -220,12 +291,16 @@ namespace USV.Simulation.Editor
             var template = Create(scene, "Ship template");
             template.AddComponent<BoxCollider>();
             template.AddComponent<TargetShipPlant>().autoStep = false;
-            template.AddComponent<TargetShipGuidance>().autoStep = false;
+            var templateGuide = template.AddComponent<TargetShipGuidance>();
+            templateGuide.autoStep = false;
+            templateGuide.guidance.loopRoute = true;
             template.SetActive(false);
             director.defaultShipPrefab = template;
             director.shipCountRange = new Vector2Int(4, 4);
             director.ResetEpisode(17);
             Check(director.ActiveShips.Count == 4, "four ships");
+            Check(director.initialWaypointCount == 5, "default Plan A waypoint count");
+            foreach (var ship in director.ActiveShips) CheckOpenRoute(director, ship);
             string initial = Snapshot(director);
             var first = director.ActiveShips[0];
             director.StepAll(Dt);
@@ -247,6 +322,7 @@ namespace USV.Simulation.Editor
                 director.ResetEpisode(18 + kind);
                 Check(director.ActiveShips.Count == 1, "directed ship generated");
                 var ship = director.ActiveShips[0];
+                CheckOpenRoute(director, ship);
                 Vector3 velocity = ego.transform.forward * director.egoReferenceSpeedMps;
                 ComputeCpaTcpa(ego.transform.position, velocity, ship.PositionXZ, ship.GroundVelocity,
                     out float time, out float distance, out Vector3 a, out Vector3 b);
@@ -291,8 +367,9 @@ namespace USV.Simulation.Editor
             Near(domain, Mathf.Min(buffer[0].DomainDistance, buffer[1].DomainDistance), 0.001f, "minimum domain");
             Near(dcpa, 0f, 0.001f, "minimum future DCPA");
             Near(tcpa, 10f, 0.001f, "associated TCPA");
+            TestRouteAroundIsland(scene, director);
             TestMovingEncounter(scene, director);
-            TestStepAllocations(director, buffer);
+            TestRollingRoutes(scene.GetPhysicsScene(), director, buffer);
             director.DespawnAll();
             Check(!near.gameObject.activeSelf && director.ActiveShips.Count == 0, "despawn");
         }
@@ -337,21 +414,180 @@ namespace USV.Simulation.Editor
             Near((ship.CurrentVelocity - sea.SampleCurrent(start, now + Dt)).magnitude, 0f, 0.00001f, "manual step clock");
         }
 
-        private static void TestStepAllocations(DynamicObstacleDirector director, TargetShipObservation[] buffer)
+        private static void CheckOpenRoute(DynamicObstacleDirector director, TargetShipPlant ship)
         {
-            Vector3 ego = director.egoTransform.position;
-            // 第一轮预热托管与原生绑定，第二轮只测运行时接口。
+            var guide = ship.GetComponent<TargetShipGuidance>();
+            Check(!guide.guidance.loopRoute && guide.Waypoints.Count == director.initialWaypointCount, "initial open polyline");
+            for (int i = 0; i < guide.Waypoints.Count; i++)
+            {
+                Vector3 local = guide.Waypoints[i] - director.transform.position;
+                Check(Mathf.Abs(local.x) <= director.arenaHalfSizeXZ.x && Mathf.Abs(local.z) <= director.arenaHalfSizeXZ.y,
+                    "waypoint inside arena");
+                if (i > 0) Check((guide.Waypoints[i] - guide.Waypoints[i - 1]).sqrMagnitude >= 1e-8f, "nonzero route leg");
+            }
+        }
+
+        private static void TestRouteAroundIsland(Scene scene, DynamicObstacleDirector director)
+        {
+            const int seed = 22;
+            director.shipCountRange = Vector2Int.one;
+            director.maxDirectedEncounters = 0;
+            director.ResetEpisode(seed);
+            var ship = director.ActiveShips[0];
+            CheckOpenRoute(director, ship);
+            var guide = ship.GetComponent<TargetShipGuidance>();
+            Vector3 start = guide.Waypoints[0], first = guide.Waypoints[1], second = guide.Waypoints[2];
+            Vector3 blockedLeg = second - first;
+            float length = ship.Kinematics.hullLengthMeters, beam = ship.Kinematics.hullBeamMeters;
+            float radius = 0.5f * Mathf.Sqrt(length * length + beam * beam);
+
+            var wall = Create(scene, "Plan A island wall");
+            wall.layer = LayerMask.NameToLayer("Island");
+            wall.transform.SetPositionAndRotation(first + blockedLeg * 0.5f, Quaternion.LookRotation(blockedLeg));
+            wall.AddComponent<BoxCollider>().size = new Vector3(8f, 5f, 2f);
+            Physics.SyncTransforms();
+            PhysicsScene physics = scene.GetPhysicsScene();
+            Check(physics.SphereCast(first, radius, blockedLeg.normalized, out var hit, blockedLeg.magnitude,
+                director.islandMask, QueryTriggerInteraction.Ignore) && hit.collider == wall.GetComponent<BoxCollider>(),
+                "wall blocks the original continuation");
+
+            director.ResetEpisode(seed);
+            ship = director.ActiveShips[0];
+            CheckOpenRoute(director, ship);
+            guide = ship.GetComponent<TargetShipGuidance>();
+            Check(guide.Waypoints[0] == start && guide.Waypoints[1] == first && guide.Waypoints[2] != second,
+                "blocked continuation rerouted from the same first leg");
+            var overlaps = new Collider[1];
+            bool passedWall = false;
+            for (int i = 1; i < guide.Waypoints.Count; i++)
+            {
+                Vector3 from = guide.Waypoints[i - 1], to = guide.Waypoints[i], leg = to - from;
+                Check(physics.OverlapSphere(from, radius, overlaps, director.islandMask, QueryTriggerInteraction.Ignore) == 0 &&
+                    physics.OverlapSphere(to, radius, overlaps, director.islandMask, QueryTriggerInteraction.Ignore) == 0 &&
+                    !physics.SphereCast(from, radius, leg.normalized, out _, leg.magnitude, director.islandMask,
+                        QueryTriggerInteraction.Ignore), "island clearance for the complete leg");
+                passedWall |= Vector3.Dot(to - wall.transform.position, blockedLeg.normalized) > 1f + radius;
+            }
+            Check(passedWall, "route continues past the island wall");
+
+            Vector3 tail = guide.LastWaypoint;
+            int count = guide.Waypoints.Count;
+            wall.transform.position = tail;
+            Physics.SyncTransforms();
+            Check(physics.OverlapSphere(tail, radius, overlaps, director.islandMask, QueryTriggerInteraction.Ignore) > 0,
+                "island overlaps the continuation start");
+            int threshold = director.extendThresholdWaypoints;
+            director.extendThresholdWaypoints = guide.RemainingWaypoints;
+            director.StepAll(Dt);
+            director.extendThresholdWaypoints = threshold;
+            Check(guide.Waypoints.Count == count && guide.LastWaypoint == tail, "continuation rejects an overlapping start");
+            wall.SetActive(false);
+        }
+
+        private static void TestRollingRoutes(PhysicsScene physics, DynamicObstacleDirector director, TargetShipObservation[] buffer)
+        {
+            const int seed = 22, checkpointSteps = 1200, checkpointCount = 4;
+            director.egoRigidbody.isKinematic = true;
+            director.maxDirectedEncounters = 0;
+            director.blindWeight = 1f;
+            director.reactiveColregsWeight = director.reactiveAvoidanceWeight = 0f;
+            director.routeLegLengthRangeMeters = new Vector2(20f, 30f);
+            director.marineEnvironment.currentSpeedMps = 0.15f;
+            director.marineEnvironment.currentHeadingDegrees = 90f;
+            director.marineEnvironment.proceduralCurrent.tidalCurrent.amplitudeMps = 0.05f;
+            var replay = new string[checkpointCount];
             for (int pass = 0; pass < 2; pass++)
             {
+                director.ResetEpisode(seed);
+                var ship = director.ActiveShips[0];
+                CheckOpenRoute(director, ship);
+                var guide = ship.GetComponent<TargetShipGuidance>();
+                Vector3 first = guide.Waypoints[0], initialLast = guide.LastWaypoint, last = initialLast;
+                int extensions = 0, arrivals = 0;
+                for (int checkpoint = 0; checkpoint < checkpointCount; checkpoint++)
+                {
+                    for (int i = 0; i < checkpointSteps; i++)
+                    {
+                        int remaining = guide.RemainingWaypoints;
+                        Vector3 position = ship.PositionXZ;
+                        director.StepAll(Dt);
+                        physics.Simulate(Dt);
+                        Check(guide.Waypoints.Count <= director.maxStoredWaypoints, "rolling waypoint count");
+                        Check(ship.CommandedSpeedMps > 0f && ship.SurgeSpeedMps > 0f &&
+                            !ship.PositionXZ.Equals(position), "continuous powered navigation");
+                        if (!guide.LastWaypoint.Equals(last))
+                        {
+                            last = guide.LastWaypoint;
+                            extensions++;
+                            remaining++;
+                        }
+                        arrivals += remaining - guide.RemainingWaypoints;
+                    }
+                    string actual = Snapshot(director);
+                    if (pass == 0) replay[checkpoint] = actual;
+                    else Check(string.Equals(replay[checkpoint], actual, StringComparison.Ordinal),
+                        "deterministic rolling route replay at step " + (checkpoint + 1) * checkpointSteps);
+                }
+                Check(arrivals > 1 && extensions > 1 && last != initialLast && guide.Waypoints[0] != first,
+                    "repeated arrivals, extensions and retired waypoints. Arrivals: " + arrivals + ", extensions: " + extensions);
+            }
+            TestStepAllocations(physics, director, seed, buffer);
+
+            director.maxStoredWaypoints = 16;
+            director.ResetEpisode(seed);
+            director.extendThresholdWaypoints = director.initialWaypointCount - 1;
+            string beforeInvalidStep = Snapshot(director);
+            bool rejected = false;
+            try { director.StepAll(0f); }
+            catch (ArgumentOutOfRangeException ex) when (ex.ParamName == "dt") { rejected = true; }
+            Check(rejected && Snapshot(director) == beforeInvalidStep, "zero step rejects before changing the route");
+
+            director.extendThresholdWaypoints = 15;
+            director.StepAll(Dt);
+            Check(director.ActiveShips[0].GetComponent<TargetShipGuidance>().Waypoints.Count == 16,
+                "runtime extension threshold respects waypoint capacity");
+        }
+
+        private static void TestStepAllocations(PhysicsScene physics, DynamicObstacleDirector director, int seed,
+            TargetShipObservation[] buffer)
+        {
+            Vector3 ego = director.egoTransform.position;
+            director.maxStoredWaypoints = director.initialWaypointCount;
+            // 预热和测量从同一种子到达续航阈值，首步同时触发追加与淘汰。
+            for (int pass = 0; pass < 2; pass++)
+            {
+                director.ResetEpisode(seed);
+                var ship = director.ActiveShips[0];
+                var guide = ship.GetComponent<TargetShipGuidance>();
+                Check(ship.currentEnvironment == director.marineEnvironment, "allocation test is coupled to marine current");
+                for (int i = 0; i < 2400 && guide.RemainingWaypoints > director.extendThresholdWaypoints; i++)
+                {
+                    director.StepAll(Dt);
+                    physics.Simulate(Dt);
+                }
+                Check(guide.RemainingWaypoints == director.extendThresholdWaypoints &&
+                    guide.Waypoints.Count == director.maxStoredWaypoints && guide.CurrentSegmentIndex > 0,
+                    "allocation test reaches the extension threshold at capacity");
+                Vector3 first = guide.Waypoints[0], last = guide.LastWaypoint;
+                float minCurrentSquared = float.PositiveInfinity;
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 for (int i = 0; i < 64; i++)
                 {
                     director.StepAll(Dt);
+                    physics.Simulate(Dt);
                     director.FillNearestObservations(ego, 90f, Vector3.zero, 50f, buffer);
                     director.EvaluateMinSafetyMetrics(ego, Vector3.zero, out _, out _, out _, out _);
+                    minCurrentSquared = Mathf.Min(minCurrentSquared, ship.CurrentVelocity.sqrMagnitude);
                 }
                 long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                if (pass == 1) Check(bytes == 0, "managed allocations in 64 steps: " + bytes);
+                Check(minCurrentSquared > 0f, "nonzero marine current throughout all 64 steps");
+                Check(guide.LastWaypoint != last && guide.Waypoints[0] != first &&
+                    guide.Waypoints.Count == director.maxStoredWaypoints, "route appended and trimmed in the measured window");
+                if (pass == 1)
+                {
+                    Check(bytes == 0, "managed allocations in 64 steps: " + bytes);
+                    Debug.Log("Dynamic obstacle verification: 0 B managed allocations over 64 steps with current and route extension.");
+                }
             }
         }
     }

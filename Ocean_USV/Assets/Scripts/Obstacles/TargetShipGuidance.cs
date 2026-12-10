@@ -17,8 +17,13 @@ namespace USV.Simulation
         [InspectorName("岛礁层 (Island Mask)")] public LayerMask islandMask;
         [InspectorName("绘制辅助线 (Draw Gizmos)")] public bool drawGizmos = true;
         public IReadOnlyList<Vector3> Waypoints => waypoints;
+        public int CurrentSegmentIndex => segment;
+        public int RemainingWaypoints => routeCompleted ? 0 : (waypoints.Count > 1 ? Mathf.Max(0, waypoints.Count - 1 - segment) : 0);
+        public Vector3 LastWaypoint => waypoints[waypoints.Count - 1];
+        public float LastLegHeadingDeg => waypoints.Count >= 2
+            ? ForwardXZToHeading(LastWaypoint - waypoints[waypoints.Count - 2]) : plant.HeadingDegrees;
 
-        private readonly List<Vector3> waypoints = new List<Vector3>(8);
+        private readonly List<Vector3> waypoints = new List<Vector3>(16);
         private readonly RaycastHit[] hits = new RaycastHit[8];
         private TargetShipPlant plant;
         private Transform ego;
@@ -26,6 +31,7 @@ namespace USV.Simulation
         private Vector3 previousEgo;
         private System.Random rng;
         private int segment;
+        private bool routeCompleted;
         private float cruise, elapsed, integral, ouSpeed, ouHeading;
         private float threatTime, avoidanceSide, islandSide, islandClearTime;
         private bool eventEnabled;
@@ -80,9 +86,29 @@ namespace USV.Simulation
             cruise = cruiseSpeedMps;
             rng = new System.Random(shipSeed);
             segment = 0;
+            routeCompleted = false;
             elapsed = integral = ouSpeed = ouHeading = threatTime = avoidanceSide = islandSide = islandClearTime = 0f;
             eventEnabled = false;
             if (ego != null) previousEgo = ego.position;
+        }
+
+        public void AppendWaypoint(Vector3 worldPoint, int maxStoredWaypoints = 12)
+        {
+            if (waypoints.Count < 2) throw new InvalidOperationException("追加航路点前必须先设置至少两点的航线。");
+            if (maxStoredWaypoints < 3) throw new ArgumentOutOfRangeException(nameof(maxStoredWaypoints));
+            Vector3 leg = worldPoint - LastWaypoint;
+            leg.y = 0f;
+            if (!(leg.sqrMagnitude >= 1e-8f)) throw new ArgumentException("水平航段长度必须为正。", nameof(worldPoint));
+            worldPoint.y = plant.waterSurfaceY;
+            while (waypoints.Count >= maxStoredWaypoints && segment > 0)
+            {
+                waypoints.RemoveAt(0);
+                segment--;
+            }
+            if (waypoints.Count >= maxStoredWaypoints || waypoints.Count == waypoints.Capacity)
+                throw new InvalidOperationException("航路缓存已满，且没有可移除的已通过航路点。");
+            waypoints.Add(worldPoint);
+            routeCompleted = false;
         }
 
         /// <summary>按航线经过时间触发改向和变速，持续至下一航段。</summary>
@@ -103,6 +129,11 @@ namespace USV.Simulation
         public void StepGuidance(float dt)
         {
             if (dt <= 0f) throw new ArgumentOutOfRangeException(nameof(dt));
+            if (routeCompleted)
+            {
+                plant.SetCommand(0f, 0f);
+                return;
+            }
             if (waypoints.Count == 0) return;
             elapsed += dt;
             int next = (segment + 1) % waypoints.Count;
@@ -113,6 +144,7 @@ namespace USV.Simulation
             {
                 if (!guidance.loopRoute && next == waypoints.Count - 1)
                 {
+                    routeCompleted = true;
                     plant.SetCommand(0f, 0f);
                     return;
                 }
@@ -235,7 +267,8 @@ namespace USV.Simulation
             if (waypoints.Count > 1)
             {
                 if (guidance.loopRoute) Gizmos.DrawLine(waypoints[waypoints.Count - 1], waypoints[0]);
-                Gizmos.DrawWireSphere(waypoints[(segment + 1) % waypoints.Count], guidance.waypointArrivalRadiusMeters);
+                int nextIndex = guidance.loopRoute ? (segment + 1) % waypoints.Count : Mathf.Min(segment + 1, waypoints.Count - 1);
+                Gizmos.DrawWireSphere(waypoints[nextIndex], guidance.waypointArrivalRadiusMeters);
             }
             ShipDomainConfig domain = plant.ShipDomain;
             Vector3 forward = HeadingToForwardXZ(plant.HeadingDegrees), right = RightOf(forward);

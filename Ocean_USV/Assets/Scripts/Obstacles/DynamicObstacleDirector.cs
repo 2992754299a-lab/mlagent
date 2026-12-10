@@ -33,7 +33,7 @@ namespace USV.Simulation
     }
 
     /// <summary>为单个 Arena 生成确定性的会遇与背景航线，管理船池及观测。</summary>
-    [DisallowMultipleComponent, AddComponentMenu("USV/动态障碍物/动态障碍物调度器 (Dynamic Obstacle Director)")]
+    [DisallowMultipleComponent, DefaultExecutionOrder(-20), AddComponentMenu("USV/动态障碍物/动态障碍物调度器 (Dynamic Obstacle Director)")]
     public sealed class DynamicObstacleDirector : MonoBehaviour
     {
         [InspectorName("大型慢船预制体 (Large Slow Prefab)")] public GameObject largeSlowPrefab;
@@ -46,6 +46,11 @@ namespace USV.Simulation
         [InspectorName("海面渲染器 (Water Renderer)")] public WaterRenderer waterRenderer;
         [InspectorName("岛礁层 (Island Mask)")] public LayerMask islandMask;
         [InspectorName("海域半尺寸 (Arena Half Size X Z)")] public Vector2 arenaHalfSizeXZ = new Vector2(60f, 60f);
+        [InspectorName("初始航路点数 (Initial Waypoint Count)")] public int initialWaypointCount = 5;
+        [InspectorName("续航航段长度范围 (Route Leg Length Range Meters)")] public Vector2 routeLegLengthRangeMeters = new Vector2(25f, 55f);
+        [InspectorName("常规最大转角 (Route Max Turn Deg)")] public float routeMaxTurnDeg = 65f;
+        [InspectorName("动态续航阈值 (Extend When Remaining At Most)")] public int extendThresholdWaypoints = 2;
+        [InspectorName("航路点滚动上限 (Max Stored Waypoints)")] public int maxStoredWaypoints = 10;
         [Range(0f, 1f)]
         [InspectorName("课程难度 (Curriculum Difficulty)")] public float curriculumDifficulty = 1f;
         [InspectorName("船数范围 (Ship Count Range)")] public Vector2Int shipCountRange = new Vector2Int(2, 6);
@@ -71,12 +76,16 @@ namespace USV.Simulation
             public TargetShipArchetype archetype;
             public TargetShipPlant plant;
             public TargetShipGuidance guidance;
+            public System.Random routeRng;
+            public float clearanceRadius;
         }
 
+        private static readonly float[] ProbeAnglesDeg = { 0f, 25f, -25f, 50f, -50f, 80f, -80f, 115f, -115f, 150f, -150f, 180f };
+        private static readonly float[] ProbeScales = { 1f, 0.7f, 0.45f };
         private readonly List<PoolEntry> pool = new List<PoolEntry>();
+        private readonly List<PoolEntry> activeEntries = new List<PoolEntry>();
         private readonly List<TargetShipPlant> ships = new List<TargetShipPlant>();
-        private readonly List<TargetShipGuidance> controllers = new List<TargetShipGuidance>();
-        private readonly List<Vector3> route = new List<Vector3>(3);
+        private readonly List<Vector3> route = new List<Vector3>(16);
         private readonly Collider[] overlap = new Collider[1];
         private System.Random rng;
         private PhysicsScene physicsScene;
@@ -89,6 +98,12 @@ namespace USV.Simulation
         {
             arenaHalfSizeXZ.x = ShipConfigBounds.AtLeast(arenaHalfSizeXZ.x, 0.1f);
             arenaHalfSizeXZ.y = ShipConfigBounds.AtLeast(arenaHalfSizeXZ.y, 0.1f);
+            initialWaypointCount = Mathf.Clamp(initialWaypointCount, 2, 12);
+            routeLegLengthRangeMeters.x = ShipConfigBounds.AtLeast(routeLegLengthRangeMeters.x, 4f);
+            routeLegLengthRangeMeters.y = ShipConfigBounds.AtLeast(routeLegLengthRangeMeters.y, routeLegLengthRangeMeters.x);
+            routeMaxTurnDeg = ShipConfigBounds.Between(routeMaxTurnDeg, 10f, 150f);
+            extendThresholdWaypoints = Mathf.Clamp(extendThresholdWaypoints, 1, 13);
+            maxStoredWaypoints = Mathf.Clamp(maxStoredWaypoints, Mathf.Max(initialWaypointCount, extendThresholdWaypoints + 3), 16);
             curriculumDifficulty = ShipConfigBounds.Between(curriculumDifficulty, 0f, 1f);
             shipCountRange.x = Mathf.Max(0, shipCountRange.x);
             shipCountRange.y = Mathf.Max(shipCountRange.x, shipCountRange.y);
@@ -231,20 +246,23 @@ namespace USV.Simulation
                 float radius = 0.5f * Mathf.Sqrt(k.hullLengthMeters * k.hullLengthMeters + k.hullBeamMeters * k.hullBeamMeters);
                 if (!SpawnClear(start, radius)) continue;
                 Vector3 direction = HeadingToForwardXZ(heading) * k.cruiseSpeedMps + CurrentAt(start, template, simTime);
-                float length = Mathf.Max(Sample(15f, 28f), direction.magnitude * time + settings.guidance.waypointArrivalRadiusMeters + 2f);
+                float length = geometry == EncounterGeometryType.Background
+                    ? Mathf.Min(Sample(routeLegLengthRangeMeters), Mathf.Min(arenaHalfSizeXZ.x, arenaHalfSizeXZ.y) - radius)
+                    : Mathf.Max(Sample(15f, 28f), direction.magnitude * time + settings.guidance.waypointArrivalRadiusMeters + 2f);
                 Vector3 end = start + direction.normalized * length;
-                if (!ClearLeg(start, end, radius)) continue;
+                if (!((end - start).sqrMagnitude >= 1e-8f) || !ClearLeg(start, end, radius)) continue;
                 route.Clear();
                 route.Add(start);
                 route.Add(end);
-                for (int j = 0; j < 8; j++)
+                var shipRouteRng = new System.Random(rng.Next());
+                while (route.Count < initialWaypointCount)
                 {
-                    Vector3 corner = RandomPoint();
-                    if ((end - corner).magnitude < 12f || (corner - start).magnitude < 12f ||
-                        !ClearLeg(end, corner, radius) || !ClearLeg(corner, start, radius)) continue;
-                    route.Add(corner);
-                    break;
+                    Vector3 last = route[route.Count - 1];
+                    float prevHeading = ForwardXZToHeading(last - route[route.Count - 2]);
+                    if (!TryFindNextWaypoint(last, prevHeading, radius, shipRouteRng, out Vector3 nextPoint)) break;
+                    route.Add(nextPoint);
                 }
+                if (route.Count < initialWaypointCount) continue;
                 PoolEntry entry = Acquire(type, prefab);
                 TargetShipPlant plant = entry.plant;
                 plant.kinematics = k;
@@ -256,7 +274,7 @@ namespace USV.Simulation
                 plant.ResetState(start, heading, k.cruiseSpeedMps, simTime);
                 TargetShipGuidance guidance = entry.guidance;
                 guidance.autoStep = settings.autoStep;
-                guidance.guidance.loopRoute = true;
+                guidance.guidance.loopRoute = false;
                 guidance.guidance.behaviorMode = (TargetShipBehaviorMode)DrawWeight(blindWeight, reactiveColregsWeight, reactiveAvoidanceWeight);
                 guidance.ouNoise.speedSigmaMps = ranges.ouSpeedSigma;
                 guidance.ouNoise.headingSigmaDeg = ranges.ouHeadingSigmaDeg;
@@ -265,8 +283,10 @@ namespace USV.Simulation
                 guidance.SetRoute(route, k.cruiseSpeedMps, rng.Next());
                 guidance.ConfigureMidRouteEvent(rng.NextDouble() < midRouteEventProbability, Sample(5f, 18f),
                     Sample(-25f, 25f), Sample(0.6f, 1.15f));
+                entry.routeRng = shipRouteRng;
+                entry.clearanceRadius = radius;
+                activeEntries.Add(entry);
                 ships.Add(plant);
-                controllers.Add(guidance);
                 return true;
             }
             return false;
@@ -299,8 +319,39 @@ namespace USV.Simulation
         private bool ClearLeg(Vector3 start, Vector3 end, float radius)
         {
             Vector3 leg = end - start;
-            return Inside(end, radius) && !physicsScene.SphereCast(start, radius, leg.normalized,
-                out _, leg.magnitude, islandMask, QueryTriggerInteraction.Ignore);
+            return Inside(end, radius) &&
+                physicsScene.OverlapSphere(start, radius, overlap, islandMask, QueryTriggerInteraction.Ignore) == 0 &&
+                !physicsScene.SphereCast(start, radius, leg.normalized, out _, leg.magnitude, islandMask, QueryTriggerInteraction.Ignore);
+        }
+
+        private bool TryFindNextWaypoint(Vector3 from, float prevHeadingDeg, float clearanceRadius,
+            System.Random routeRng, out Vector3 nextPoint)
+        {
+            float preferredHeading = prevHeadingDeg + Mathf.Lerp(-routeMaxTurnDeg, routeMaxTurnDeg, (float)routeRng.NextDouble());
+            Vector3 local = from - transform.position;
+            if (Mathf.Abs(local.x) > 0.7f * arenaHalfSizeXZ.x || Mathf.Abs(local.z) > 0.7f * arenaHalfSizeXZ.y)
+            {
+                float centerHeading = ForwardXZToHeading(-local) + Mathf.Lerp(-25f, 25f, (float)routeRng.NextDouble());
+                preferredHeading = Mathf.LerpAngle(preferredHeading, centerHeading, 0.75f);
+            }
+            float targetLeg = Mathf.Min(Mathf.Lerp(routeLegLengthRangeMeters.x, routeLegLengthRangeMeters.y,
+                (float)routeRng.NextDouble()), arenaHalfSizeXZ.magnitude);
+            float arenaSpan = Mathf.Max(2f, Mathf.Min(arenaHalfSizeXZ.x, arenaHalfSizeXZ.y) - clearanceRadius);
+            float minLeg = Mathf.Min(Mathf.Max(clearanceRadius * 2.5f, 8f), arenaSpan);
+            float sign = routeRng.Next(2) == 0 ? 1f : -1f;
+            for (int i = 0; i < ProbeScales.Length; i++)
+            {
+                float length = Mathf.Max(targetLeg * ProbeScales[i], minLeg);
+                for (int j = 0; j < ProbeAnglesDeg.Length; j++)
+                {
+                    Vector3 candidate = from + HeadingToForwardXZ(preferredHeading + ProbeAnglesDeg[j] * sign) * length;
+                    if (!ClearLeg(from, candidate, clearanceRadius)) continue;
+                    nextPoint = candidate;
+                    return true;
+                }
+            }
+            nextPoint = default;
+            return false;
         }
 
         private PoolEntry Acquire(TargetShipArchetype type, GameObject prefab)
@@ -327,18 +378,41 @@ namespace USV.Simulation
         {
             for (int i = 0; i < ships.Count; i++) ships[i].gameObject.SetActive(false);
             ships.Clear();
-            controllers.Clear();
+            activeEntries.Clear();
+        }
+
+        private void FixedUpdate() => ExtendRoutesIfNeeded(autoStepOnly: true);
+
+        private void ExtendRoutesIfNeeded(bool autoStepOnly = false)
+        {
+            int cap = Mathf.Clamp(maxStoredWaypoints, 3, 16);
+            for (int i = 0; i < activeEntries.Count; i++)
+            {
+                PoolEntry entry = activeEntries[i];
+                TargetShipGuidance guide = entry.guidance;
+                if (guide.guidance.loopRoute || (autoStepOnly && !guide.autoStep)) continue;
+                while (guide.RemainingWaypoints <= extendThresholdWaypoints &&
+                    guide.Waypoints.Count - guide.CurrentSegmentIndex < cap)
+                {
+                    if (!TryFindNextWaypoint(guide.LastWaypoint, guide.LastLegHeadingDeg, entry.clearanceRadius,
+                        entry.routeRng, out Vector3 nextPoint)) break;
+                    guide.AppendWaypoint(nextPoint, cap);
+                }
+            }
         }
 
         /// <summary>切换本回合至手动步进并前进一步，物理场景由调用方统一模拟。</summary>
         public void StepAll(float dt)
         {
+            if (dt <= 0f) throw new ArgumentOutOfRangeException(nameof(dt));
+            ExtendRoutesIfNeeded();
             manualTime += dt;
-            for (int i = 0; i < ships.Count; i++)
+            for (int i = 0; i < activeEntries.Count; i++)
             {
-                controllers[i].autoStep = ships[i].autoStep = false;
-                controllers[i].StepGuidance(dt);
-                ships[i].StepPhysics(dt, manualTime);
+                PoolEntry entry = activeEntries[i];
+                entry.guidance.autoStep = entry.plant.autoStep = false;
+                entry.guidance.StepGuidance(dt);
+                entry.plant.StepPhysics(dt, manualTime);
             }
         }
 

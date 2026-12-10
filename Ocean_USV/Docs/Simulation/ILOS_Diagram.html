@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ILOS 积分视线制导原理交互示意图 — Ocean_USV</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --btn-bg: #f1f5f9;
+      --btn-hover: #e2e8f0;
+      --formula-bg: #f1f5f9;
+    }
+    html.dark {
+      --bg: #0b1220;
+      --card: #111827;
+      --border: #263244;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --btn-bg: #1e293b;
+      --btn-hover: #334155;
+      --formula-bg: #0f172a;
+    }
+    body {
+      margin: 0;
+      padding: 20px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 920px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .header .sub {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button {
+      padding: 5px 11px;
+      font-size: 12.5px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--btn-bg);
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button:hover { background: var(--btn-hover); }
+    button.primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+    button.primary:hover { opacity: 0.9; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 12px 16px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .ctrl {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 13px;
+    }
+    .ctrl-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--muted);
+    }
+    .ctrl-top b { color: var(--text); }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .svg-box {
+      width: 100%;
+      overflow-x: auto;
+      padding: 8px 0;
+    }
+    svg {
+      width: 100%;
+      min-width: 520px;
+      height: auto;
+      display: block;
+      user-select: none;
+    }
+    .formula-bar {
+      background: var(--formula-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13.5px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .legend {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 8px 16px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .swatch {
+      width: 14px;
+      height: 4px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1>ILOS（积分视线）制导律几何原理</h1>
+        <div class="sub">Ocean_USV · TargetShipGuidance.cs（Unity XZ：+Z = 0°，顺时针向 +X = +90°）</div>
+      </div>
+      <div class="actions">
+        <button id="btnCrab" class="primary" type="button">看蟹行稳态</button>
+        <button id="btnReset" type="button">重置默认</button>
+        <button id="btnTheme" type="button">切换深色</button>
+        <button id="btnExport" type="button">导出 SVG</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <label class="ctrl">
+        <span class="ctrl-top"><span>横偏误差 <b>e_y</b>（偏右为正）</span><span id="valEy" class="mono">+4.5 m</span></span>
+        <input id="slEy" type="range" min="-7.5" max="7.5" step="0.5" value="4.5" />
+      </label>
+      <label class="ctrl">
+        <span class="ctrl-top"><span>前视距离 <b>Δ</b> (lookahead)</span><span id="valDelta" class="mono">8.0 m</span></span>
+        <input id="slDelta" type="range" min="4" max="14" step="0.5" value="8" />
+      </label>
+      <label class="ctrl">
+        <span class="ctrl-top"><span>横流积分 <b>κ·e_int</b></span><span id="valInt" class="mono">0.0 m</span></span>
+        <input id="slInt" type="range" min="-4" max="4" step="0.5" value="0" />
+      </label>
+      <label class="ctrl">
+        <span class="ctrl-top"><span>航段方位角 <b>α_k</b></span><span id="valAlpha" class="mono">32°</span></span>
+        <input id="slAlpha" type="range" min="0" max="75" step="1" value="32" />
+      </label>
+    </div>
+
+    <div class="svg-box">
+      <svg id="scene" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 375">
+        <defs id="svgDefs"></defs>
+        <g id="compassLayer"></g>
+        <g id="geoLayer"></g>
+      </svg>
+    </div>
+
+    <div id="formulaBar" class="formula-bar mono"></div>
+
+    <div class="legend">
+      <div class="legend-item"><span class="swatch" style="background:#2563eb"></span><span><b>α_k / 航线</b>：目标航段 P_k → P_{k+1} 的切向方位</span></div>
+      <div class="legend-item"><span class="swatch" style="background:#d97706"></span><span><b>Δ（前视）</b>：直角三角形邻边，越大回线越平缓</span></div>
+      <div class="legend-item"><span class="swatch" style="background:#db2777"></span><span><b>e_y（横偏）</b>：直角三角形对边，船偏离航线垂直距离</span></div>
+      <div class="legend-item"><span class="swatch" style="background:#0d9488"></span><span><b>ψ_los（斜边）</b>：α_k − atan2(e_y + κe_int, Δ) 期望航向</span></div>
+      <div class="legend-item"><span class="swatch" style="background:#7c3aed"></span><span><b>κe_int（积分）</b>：横流稳态下将瞄准点迎流平移，实现蟹行</span></div>
+      <div class="legend-item"><span class="swatch" style="background:#64748b"></span><span><b>atan2(y, x)</b>：由直角边直接求出带正负号的修正夹角</span></div>
+    </div>
+  </div>
+
+  <script>
+    const svgNS = "http://www.w3.org/2000/svg";
+    const scene = document.getElementById("scene");
+    const svgDefs = document.getElementById("svgDefs");
+    const compassLayer = document.getElementById("compassLayer");
+    const geoLayer = document.getElementById("geoLayer");
+    const formulaBar = document.getElementById("formulaBar");
+
+    const slEy = document.getElementById("slEy");
+    const slDelta = document.getElementById("slDelta");
+    const slInt = document.getElementById("slInt");
+    const slAlpha = document.getElementById("slAlpha");
+    const valEy = document.getElementById("valEy");
+    const valDelta = document.getElementById("valDelta");
+    const valInt = document.getElementById("valInt");
+    const valAlpha = document.getElementById("valAlpha");
+
+    const btnCrab = document.getElementById("btnCrab");
+    const btnReset = document.getElementById("btnReset");
+    const btnTheme = document.getElementById("btnTheme");
+    const btnExport = document.getElementById("btnExport");
+
+    const palettes = {
+      light: {
+        fg: "#0f172a",
+        muted: "#64748b",
+        card: "#ffffff",
+        path: "#2563eb",
+        los: "#0d9488",
+        delta: "#d97706",
+        curr: "#7c3aed",
+        ey: "#db2777",
+        triFill: "#d97706"
+      },
+      dark: {
+        fg: "#e2e8f0",
+        muted: "#94a3b8",
+        card: "#111827",
+        path: "#60a5fa",
+        los: "#2dd4bf",
+        delta: "#fbbf24",
+        curr: "#a78bfa",
+        ey: "#f472b6",
+        triFill: "#fbbf24"
+      }
+    };
+
+    function el(tag, attrs = {}, text = null) {
+      const node = document.createElementNS(svgNS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (text !== null) node.textContent = text;
+      return node;
+    }
+
+    function fwdVec(deg) {
+      const r = deg * Math.PI / 180;
+      return { x: Math.sin(r), y: -Math.cos(r) };
+    }
+
+    function rightVec(deg) {
+      const r = deg * Math.PI / 180;
+      return { x: Math.cos(r), y: Math.sin(r) };
+    }
+
+    function arcPath(cx, cy, r, degA, degB) {
+      let diff = degB - degA;
+      while (diff > 180) diff -= 360;
+      while (diff < -180) diff += 360;
+      const a = fwdVec(degA);
+      const b = fwdVec(degB);
+      const x1 = cx + a.x * r, y1 = cy + a.y * r;
+      const x2 = cx + b.x * r, y2 = cy + b.y * r;
+      const sweep = diff >= 0 ? 1 : 0;
+      const large = Math.abs(diff) > 180 ? 1 : 0;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 ${large} ${sweep} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
+
+    function buildMarker(id, color, size) {
+      const m = el("marker", {
+        id, viewBox: "0 0 10 10", refX: "8", refY: "5",
+        markerWidth: String(size), markerHeight: String(size), orient: "auto-start-reverse"
+      });
+      m.appendChild(el("path", { d: "M 0 1 L 10 5 L 0 9 z", fill: color }));
+      return m;
+    }
+
+    function render() {
+      const isDark = document.documentElement.classList.contains("dark");
+      const C = isDark ? palettes.dark : palettes.light;
+
+      const ey = parseFloat(slEy.value);
+      const delta = parseFloat(slDelta.value);
+      const kInt = parseFloat(slInt.value);
+      const alphaDeg = parseFloat(slAlpha.value);
+
+      valEy.textContent = (ey >= 0 ? "+" : "") + ey.toFixed(1) + " m";
+      valDelta.textContent = delta.toFixed(1) + " m";
+      valInt.textContent = (kInt >= 0 ? "+" : "") + kInt.toFixed(1) + " m";
+      valAlpha.textContent = alphaDeg.toFixed(0) + "°";
+
+      svgDefs.innerHTML = "";
+      svgDefs.appendChild(buildMarker("arrPath", C.path, 6));
+      svgDefs.appendChild(buildMarker("arrLos", C.los, 6));
+      svgDefs.appendChild(buildMarker("arrNorth", C.muted, 5));
+      svgDefs.appendChild(buildMarker("arrCurr", C.curr, 5));
+
+      compassLayer.innerHTML = "";
+      const cg = el("g", { transform: "translate(52, 62)" });
+      cg.appendChild(el("line", { x1: "0", y1: "24", x2: "0", y2: "-24", stroke: C.muted, "stroke-width": "1.5", "marker-end": "url(#arrNorth)" }));
+      cg.appendChild(el("line", { x1: "-20", y1: "0", x2: "26", y2: "0", stroke: C.muted, "stroke-width": "1.5", "marker-end": "url(#arrNorth)" }));
+      cg.appendChild(el("text", { x: "0", y: "-31", "text-anchor": "middle", "font-size": "12", fill: C.muted }, "+Z (0°)"));
+      cg.appendChild(el("text", { x: "32", y: "4", "font-size": "12", fill: C.muted }, "+X (+90°)"));
+      cg.appendChild(el("text", { x: "-32", y: "42", "font-size": "12", fill: C.muted }, "顺时针为正"));
+      compassLayer.appendChild(cg);
+
+      const t = alphaDeg / 75;
+      const scale = 12.5;
+      const Pk = { x: 225 - 45 * t, y: 332 - 115 * t };
+      const f = fwdVec(alphaDeg);
+      const r = rightVec(alphaDeg);
+
+      const pathLenM = 19.5;
+      const Pk1 = { x: Pk.x + f.x * pathLenM * scale, y: Pk.y + f.y * pathLenM * scale };
+
+      const sFootM = 4.0;
+      const F = { x: Pk.x + f.x * sFootM * scale, y: Pk.y + f.y * sFootM * scale };
+      const S = { x: F.x + r.x * ey * scale, y: F.y + r.y * ey * scale };
+      const A = { x: F.x + f.x * delta * scale, y: F.y + f.y * delta * scale };
+      const Aeff = { x: A.x - r.x * kInt * scale, y: A.y - r.y * kInt * scale };
+      const Fahead = { x: S.x + f.x * delta * scale, y: S.y + f.y * delta * scale };
+
+      const corrDeg = Math.atan2(ey + kInt, delta) * 180 / Math.PI;
+      const psiLos = alphaDeg - corrDeg;
+
+      geoLayer.innerHTML = "";
+
+      if (Math.abs(kInt) > 0.05) {
+        const dir = kInt > 0 ? 1 : -1;
+        const currGroup = el("g", { opacity: "0.8" });
+        const bases = [{ x: 540, y: 82 }, { x: 558, y: 122 }, { x: 576, y: 162 }];
+        for (const b of bases) {
+          currGroup.appendChild(el("line", {
+            x1: b.x - r.x * 16 * dir, y1: b.y - r.y * 16 * dir,
+            x2: b.x + r.x * 20 * dir, y2: b.y + r.y * 20 * dir,
+            stroke: C.curr, "stroke-width": "2", "marker-end": "url(#arrCurr)"
+          }));
+        }
+        currGroup.appendChild(el("text", {
+          x: 520, y: 54, "font-size": "12", fill: C.curr, "font-weight": "600"
+        }, kInt > 0 ? "向右横流 v_c" : "向左横流 v_c"));
+        geoLayer.appendChild(currGroup);
+      }
+
+      // North at Pk and alpha_k arc
+      geoLayer.appendChild(el("line", {
+        x1: Pk.x, y1: Pk.y, x2: Pk.x, y2: Pk.y - 68,
+        stroke: C.muted, "stroke-width": "1.2", "stroke-dasharray": "4 3"
+      }));
+      if (alphaDeg >= 3) {
+        geoLayer.appendChild(el("path", {
+          d: arcPath(Pk.x, Pk.y, 38, 0, alphaDeg),
+          fill: "none", stroke: C.path, "stroke-width": "2"
+        }));
+      }
+      const midAlpha = fwdVec(Math.max(8, alphaDeg * 0.5));
+      geoLayer.appendChild(el("text", {
+        x: Pk.x + midAlpha.x * 54 - 4, y: Pk.y + midAlpha.y * 54,
+        "font-size": "12", "font-weight": "700", fill: C.path
+      }, `α_k=${alphaDeg.toFixed(0)}°`));
+
+      // Route segment
+      geoLayer.appendChild(el("line", {
+        x1: Pk.x, y1: Pk.y, x2: Pk1.x, y2: Pk1.y,
+        stroke: C.path, "stroke-width": "2.5", "marker-end": "url(#arrPath)"
+      }));
+      geoLayer.appendChild(el("circle", { cx: Pk.x, cy: Pk.y, r: "4", fill: C.path }));
+      geoLayer.appendChild(el("text", { x: Pk.x - 24, y: Pk.y + 18, "font-size": "12", fill: C.path, "font-weight": "600" }, "P_k"));
+      geoLayer.appendChild(el("text", { x: Pk1.x + 8, y: Pk1.y + 6, "font-size": "12", fill: C.path, "font-weight": "600" }, "P_{k+1} (航线)"));
+
+      // Lookahead Δ
+      geoLayer.appendChild(el("line", {
+        x1: F.x, y1: F.y, x2: A.x, y2: A.y,
+        stroke: C.delta, "stroke-width": "4", opacity: "0.85"
+      }));
+      const midDelta = { x: (F.x + A.x) * 0.5 - r.x * 26, y: (F.y + A.y) * 0.5 - r.y * 26 };
+      geoLayer.appendChild(el("text", {
+        x: midDelta.x - 24, y: midDelta.y + 4,
+        "font-size": "12", "font-weight": "700", fill: C.delta
+      }, `Δ=${delta.toFixed(1)}m`));
+
+      // Shaded right-angle triangle
+      geoLayer.appendChild(el("polygon", {
+        points: `${S.x.toFixed(1)},${S.y.toFixed(1)} ${Fahead.x.toFixed(1)},${Fahead.y.toFixed(1)} ${Aeff.x.toFixed(1)},${Aeff.y.toFixed(1)}`,
+        fill: C.triFill, opacity: "0.11"
+      }));
+
+      // Cross-track error e_y
+      if (Math.abs(ey) > 0.05) {
+        geoLayer.appendChild(el("line", {
+          x1: F.x, y1: F.y, x2: S.x, y2: S.y,
+          stroke: C.ey, "stroke-width": "2.2", "stroke-dasharray": "5 3"
+        }));
+        const sgn = ey >= 0 ? 1 : -1;
+        const sz = 8;
+        const p1 = { x: F.x + f.x * sz, y: F.y + f.y * sz };
+        const p2 = { x: p1.x + r.x * sz * sgn, y: p1.y + r.y * sz * sgn };
+        const p3 = { x: F.x + r.x * sz * sgn, y: F.y + r.y * sz * sgn };
+        geoLayer.appendChild(el("polyline", {
+          points: `${p1.x.toFixed(1)},${p1.y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)} ${p3.x.toFixed(1)},${p3.y.toFixed(1)}`,
+          fill: "none", stroke: C.muted, "stroke-width": "1.2"
+        }));
+        const midEy = { x: (F.x + S.x) * 0.5 - f.x * 16, y: (F.y + S.y) * 0.5 - f.y * 16 };
+        geoLayer.appendChild(el("text", {
+          x: midEy.x - 16, y: midEy.y + 13,
+          "font-size": "12", "font-weight": "700", fill: C.ey
+        }, `e_y=${ey > 0 ? "+" : ""}${ey.toFixed(1)}m`));
+      }
+
+      geoLayer.appendChild(el("circle", { cx: F.x, cy: F.y, r: "3.5", fill: C.fg }));
+
+      // Integral shift
+      if (Math.abs(kInt) > 0.05) {
+        geoLayer.appendChild(el("line", {
+          x1: A.x, y1: A.y, x2: Aeff.x, y2: Aeff.y,
+          stroke: C.curr, "stroke-width": "2", "stroke-dasharray": "3 3"
+        }));
+        geoLayer.appendChild(el("circle", { cx: A.x, cy: A.y, r: "3.5", fill: C.delta, opacity: "0.65" }));
+        geoLayer.appendChild(el("circle", { cx: Aeff.x, cy: Aeff.y, r: "5", fill: C.curr }));
+        const lblDx = kInt > 0 ? -102 : 10;
+        geoLayer.appendChild(el("text", {
+          x: Aeff.x + lblDx, y: Aeff.y - 8,
+          "font-size": "12", "font-weight": "600", fill: C.curr
+        }, "迎流瞄准 (-κe_int)"));
+      } else {
+        geoLayer.appendChild(el("circle", { cx: A.x, cy: A.y, r: "5", fill: C.delta }));
+        geoLayer.appendChild(el("text", {
+          x: A.x + 8, y: A.y - 6,
+          "font-size": "12", "font-weight": "600", fill: C.delta
+        }, "虚拟瞄准点"));
+      }
+
+      // Parallel alpha_k and North at ship
+      geoLayer.appendChild(el("line", {
+        x1: S.x, y1: S.y, x2: Fahead.x, y2: Fahead.y,
+        stroke: C.path, "stroke-width": "1.2", "stroke-dasharray": "4 3", opacity: "0.75"
+      }));
+      geoLayer.appendChild(el("line", {
+        x1: S.x, y1: S.y, x2: S.x, y2: S.y - 62,
+        stroke: C.muted, "stroke-width": "1.1", "stroke-dasharray": "3 3", opacity: "0.6"
+      }));
+
+      // LOS line
+      geoLayer.appendChild(el("line", {
+        x1: S.x, y1: S.y, x2: Aeff.x, y2: Aeff.y,
+        stroke: C.los, "stroke-width": "2.4", "marker-end": "url(#arrLos)"
+      }));
+
+      if (Math.abs(corrDeg) > 1.5) {
+        geoLayer.appendChild(el("path", {
+          d: arcPath(S.x, S.y, 44, alphaDeg, psiLos),
+          fill: "none", stroke: C.los, "stroke-width": "2"
+        }));
+        const midC = fwdVec((alphaDeg + psiLos) * 0.5);
+        geoLayer.appendChild(el("text", {
+          x: S.x + midC.x * 60 - 24, y: S.y + midC.y * 60 + 4,
+          "font-size": "12", "font-weight": "700", fill: C.los
+        }, `atan2=${corrDeg >= 0 ? "+" : ""}${corrDeg.toFixed(1)}°`));
+      }
+
+      if (Math.abs(psiLos) > 2) {
+        geoLayer.appendChild(el("path", {
+          d: arcPath(S.x, S.y, 26, 0, psiLos),
+          fill: "none", stroke: C.fg, "stroke-width": "1.6"
+        }));
+      }
+
+      // Ship hull
+      const shipG = el("g", {
+        transform: `translate(${S.x.toFixed(1)}, ${S.y.toFixed(1)}) rotate(${psiLos.toFixed(1)})`
+      });
+      shipG.appendChild(el("path", {
+        d: "M 0 -16 L 6.5 -4 L 5.5 13 L -5.5 13 L -6.5 -4 Z",
+        fill: C.card, stroke: C.los, "stroke-width": "2.2"
+      }));
+      shipG.appendChild(el("circle", { cx: "0", cy: "0", r: "2.5", fill: C.los }));
+      geoLayer.appendChild(shipG);
+
+      geoLayer.appendChild(el("text", {
+        x: S.x + 12, y: S.y + 18,
+        "font-size": "12", "font-weight": "700", fill: C.fg
+      }, `船 (ψ_los=${psiLos.toFixed(1)}°)`));
+
+      const sumLat = ey + kInt;
+      const signStr = corrDeg >= 0 ? "−" : "+";
+      const statusText = Math.abs(ey) < 0.1 && Math.abs(kInt) > 0.1
+        ? "横偏归零，船头斜顶横流（蟹行稳态）"
+        : ey > 0.1
+          ? "船偏右 → 减去正角向左回线"
+          : ey < -0.1
+            ? "船偏左 → 减去负角向右回线"
+            : "正对航线直行";
+
+      formulaBar.innerHTML = `
+        <span>ψ_los = α_k (${alphaDeg.toFixed(0)}°) − atan2(${sumLat >= 0 ? "+" : ""}${sumLat.toFixed(1)}, ${delta.toFixed(1)}) = <b>${alphaDeg.toFixed(0)}° ${signStr} ${Math.abs(corrDeg).toFixed(1)}° = ${psiLos.toFixed(1)}°</b></span>
+        <span style="color:var(--muted)">${statusText}</span>
+      `;
+    }
+
+    slEy.addEventListener("input", render);
+    slDelta.addEventListener("input", render);
+    slInt.addEventListener("input", render);
+    slAlpha.addEventListener("input", render);
+
+    btnCrab.addEventListener("click", () => {
+      slEy.value = "0";
+      slDelta.value = "8";
+      slInt.value = "2.5";
+      render();
+    });
+
+    btnReset.addEventListener("click", () => {
+      slEy.value = "4.5";
+      slDelta.value = "8";
+      slInt.value = "0";
+      slAlpha.value = "32";
+      render();
+    });
+
+    btnTheme.addEventListener("click", () => {
+      const dark = document.documentElement.classList.toggle("dark");
+      btnTheme.textContent = dark ? "切换浅色" : "切换深色";
+      render();
+    });
+
+    btnExport.addEventListener("click", () => {
+      const clone = scene.cloneNode(true);
+      clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      const blob = new Blob([clone.outerHTML], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ILOS_Diagram.svg";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    render();
+  </script>
+</body>
+</html>
